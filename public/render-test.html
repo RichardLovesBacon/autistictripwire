@@ -463,52 +463,10 @@ const chain_map =
 <body>
 
 <style>
-#chainMap .node.top-level {
-	border-radius:200px;
-	padding: 10px;
-	border: 4px #004080 solid;
-	font-size: 120%;
-}
-
-#map-container {
-	position: relative;
-	width: 100%;
-	height: 400px;
-}
-
-.map-chain-wrapper {
-	position: absolute;
-}
-
-.map-inner-container {
-	position: relative;
-}
-
-.map-inner-container .node-wrapper {
-	position:absolute;
-}
-
-#chainMap .node-wrapper div.node {
-	transform: translate(-50%, -50%);	/* centre around position */
-}
-
-.map-drawing {
-	position: absolute;
-	top: -300px;
-	left: -300px;
-	height: 600px;
-	width: 600px;
-/*	width: 100%;
-	height: 100%;*/
-	background: #000020;
-}
-
-div.node { display: inline-block; }
 </style>
 
 <div id="chainMap">
-	<div id="map-container">
-		<canvas id="map-drawing" />
+	<div id="map-container" class="radial-map">
 	</div>
 </div>
 
@@ -535,6 +493,8 @@ for(var ri = 0; ri < chain_map.rows.length; ri++) {
 		if(!parentNode) { throw 'Parent id ' + parent + ' not on map yet'; }
 		parentNode.children.push(mapNode);
 		mapNode.parent = parentNode;
+		mapNode.connection = chain.lines.filter(function(l) { return l[0] == id; })[0] || [id, parent, [], '?'];
+		mapNode.connection[2].unshift('connection');
 		mapNode.map = parentNode.map;
 		mapNode.circle = parentNode.circle + 1;
 		if(mapNode.map.circles.length <= mapNode.circle) {
@@ -568,10 +528,37 @@ for(var mi = 0; mi < 1 /*maps.length*/; mi++) {
 	mapDiv.style.left = '300px';
 	mapDiv.id = "map" + mi;
 	mapDiv.className = "map-chain-wrapper";
-	mapDiv.innerHTML = '<div class="map-inner-container"><canvas class="map-drawing" id="map-canvas-' + mi + '" width=1200 height=1200/></div>';
-	const innerContainer = mapDiv.firstChild;
+	mapDiv.innerHTML = '<div class="map-outer-container"><div class="map-inner-container"><canvas class="map-drawing" id="map-canvas-' + mi + '"/></div></div>';
+	const innerContainer = mapDiv.firstChild.firstChild;
 	document.getElementById('map-container').appendChild(mapDiv);
-	const canvas = innerContainer.getElementsByTagName('canvas')[0];
+
+	map.bounds = makeDivsForRing(innerContainer, 0, map.circles[0].nodes, 0, Math.PI * 2);
+	map.domNode = mapDiv;
+	map.innerContainer = innerContainer;
+}
+
+// Fourth pass: update div and canvas bounds, and draw rings/links
+const CANVAS_SCALE = 1;
+for(var mi = 0; mi < maps.length; mi++) {
+	const map = maps[mi];
+	const finalPositions = {
+		w: 200 + map.bounds.x[1] - map.bounds.x[0],
+		h: 100 + map.bounds.y[1] - map.bounds.y[0],
+		cx: 100 - map.bounds.x[0],
+		cy: 50 - map.bounds.y[0]
+	}
+	map.domNode.style.width = finalPositions.w + 'px';
+	map.domNode.style.height = finalPositions.h + 'px';
+	const outerContainer = map.domNode.firstChild;
+	outerContainer.style.left = finalPositions.cx + 'px';
+	outerContainer.style.top = finalPositions.cy + 'px';
+	const canvas = outerContainer.getElementsByTagName('canvas')[0];
+	canvas.width = CANVAS_SCALE * finalPositions.w;
+	canvas.style.width = finalPositions.w + 'px';
+	canvas.height = CANVAS_SCALE * finalPositions.h;
+	canvas.style.height = finalPositions.h + 'px';
+	canvas.style.left = -finalPositions.cx + 'px';
+	canvas.style.top = -finalPositions.cy + 'px';
 	const ctx = canvas.getContext('2d');
 	ctx.scale(2, 2);
 	ctx.translate(300, 300);
@@ -584,6 +571,17 @@ for(var mi = 0; mi < 1 /*maps.length*/; mi++) {
 		}
 		ctx.strokeStyle = colourFromCssClass('grid-default');
 		ctx.stroke();		
+		
+		for(var ni = 0; ni < map.circles[ci].nodes.length; ni++) {
+			const node = map.circles[ci].nodes[ni];
+			ctx.beginPath();
+			ctx.lineWidth = node.connection[2].reduce(function(w, c) { return c == 'frig' ? 1 : w; }, 3);
+			ctx.moveTo(node.position.x, node.position.y);
+			ctx.lineTo(node.parent.position.x, node.parent.position.y);			
+			ctx.strokeStyle = propertyFromCssClass(node.connection[2], 'border-top-color');
+			ctx.setLineDash ({ dashed: [3, 2] }[propertyFromCssClass(node.connection[2], 'border-top-style')] || []);
+			ctx.stroke();
+		}
 	}	
 	
 	renderCircle(innerContainer, 0, map.circles[0].nodes, 0, Math.PI * 2);
@@ -638,7 +636,8 @@ function renderCircle(innerContainer, ci, nodes, minRad, maxRad) {
 }
 
 /** https://stackoverflow.com/questions/40978050 */
-function colourFromCssClass(className) {
+function propertyFromCssClass(className, property) {
+	if(Array.isArray(className)) { className = className.join(' '); }
 	var elem = document.getElementById('temp-div-' + className);
 	if(!elem) {
 	  elem = document.createElement("div");
