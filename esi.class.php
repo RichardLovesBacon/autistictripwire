@@ -1,8 +1,9 @@
 <?php
 
 class esi {
-    // https://sisilogin.testeveonline.com
-    private static $loginUrl = 'https://login.eveonline.com/oauth';
+    // EVE SSO v2 (the v1 /oauth endpoints were deprecated by CCP in 2021)
+    private static $loginUrl = 'https://login.eveonline.com/v2/oauth';
+    private static $ssoIssuers = array('login.eveonline.com', 'https://login.eveonline.com');
     private static $esiUrl = 'https://esi.evetech.net';
     public $lastError = null;
     public $httpCode = null;
@@ -71,24 +72,35 @@ class esi {
         $this->tokenExpire = date('Y-m-d H:i:s', time() + $response->expires_in);
         $this->refreshToken = $response->refresh_token;
 
-        $headers = array('Authorization: Bearer '. $this->accessToken);
-
-        $result = $this->getAPI(self::$loginUrl.'/verify', $headers);
-
-        if ($result === false) {
+        // v2 access tokens are JWTs that carry the character, so /verify is no longer needed.
+        // The token came straight from the SSO over HTTPS in exchange for our client secret,
+        // so reading its claims here is enough; the signature is not re-checked.
+        $claims = self::decodeJwt($this->accessToken);
+        if (!$claims || !isset($claims->sub) || !isset($claims->iss) || !in_array($claims->iss, self::$ssoIssuers)) {
+            $this->lastError = 'Invalid access token from EVE SSO.';
             return false;
         }
 
-        $response = json_decode($result);
-        if (!isset($response->CharacterID)) {
-            $this->lastError = 'Invalid reponse from ESI during verification. ' . $result;
+        $parts = explode(':', $claims->sub);
+        if (count($parts) != 3 || $parts[0] != 'CHARACTER' || $parts[1] != 'EVE') {
+            $this->lastError = 'Unexpected subject in EVE SSO token: ' . $claims->sub;
             return false;
         }
 
-        $this->characterID = $response->CharacterID;
-        $this->characterName = $response->CharacterName;
+        $this->characterID = $parts[2];
+        $this->characterName = $claims->name;
 
         return true;
+    }
+
+    private static function decodeJwt($token) {
+        $segments = explode('.', $token);
+        if (count($segments) != 3) {
+            return false;
+        }
+
+        $payload = base64_decode(strtr($segments[1], '-_', '+/'));
+        return $payload ? json_decode($payload) : false;
     }
 
     public function refresh($refreshToken) {

@@ -1,22 +1,12 @@
-FROM centos:7
-RUN yum update -y && \
-    yum install -y epel-release
+# PHP 7.4 is the version this code was written against.
+FROM php:7.4-fpm
 
-RUN yum install -y http://rpms.remirepo.net/enterprise/remi-release-7.rpm && \
-    yum install -y yum-utils && \
-    yum-config-manager --enable remi-php72 && \
-    yum -y update
+RUN docker-php-ext-install pdo_mysql \
+ && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
-RUN yum install -y php-fpm php-xml php-cli php-bcmath php-dba php-gd php-intl php-mbstring php-mysql php-pdo php-soap php-pecl-apcu php-pecl-imagick
+COPY .docker/php-fpm/tripwire.ini $PHP_INI_DIR/conf.d/tripwire.ini
+COPY .docker/php-fpm/entrypoint.sh /usr/local/bin/tripwire-entrypoint
 
-RUN useradd -M -d /opt/app -s /bin/false nginx
-
-RUN chown -R nginx:nginx /var/lib/php
-
-COPY ./.docker/php-fpm/php-fpm.conf /etc/php-fpm.conf
-COPY ./.docker/php-fpm/www.conf /etc/php-fpm.d/www.conf
-COPY ./.docker/php-fpm/php.ini /etc/php.ini
-
-RUN yum clean all
-
-CMD php-fpm
+WORKDIR /opt/app
+ENTRYPOINT ["sh", "/usr/local/bin/tripwire-entrypoint"]
+CMD ["php-fpm"]
