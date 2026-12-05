@@ -343,7 +343,7 @@ tripwire.esi = function() {
     this.esi.characterStatus = function(characterID, reference) {
         return $.ajax({
             url: baseUrl + "/v2/characters/" + characterID + "/online/?" + $.param({"user_agent": userAgent}),
-                headers: {"Authorization": "Bearer "+ tripwire.esi.characters[characterID].accessToken},
+            headers: {"Authorization": "Bearer "+ tripwire.esi.characters[characterID].accessToken},
             // headers: {"Authorization": "Bearer "+ tripwire.esi.characters[characterID].accessToken, "X-User-Agent": userAgent},
             type: "GET",
             dataType: "JSON",
