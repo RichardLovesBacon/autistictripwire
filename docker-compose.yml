@@ -35,7 +35,7 @@ services:
     env_file: .env
     volumes:
       - ./:/opt/app
-    command: ["sh", "/opt/app/.docker/cron/run.sh"]
+    command: ["tripwire-cron"]
     depends_on:
       mysql:
         condition: service_healthy
@@ -44,7 +44,9 @@ services:
   # MySQL 5.7 rather than 8: the code uses `groups` (reserved in MySQL 8) as an unquoted table name.
   # MySQL 5.7 images are amd64 only; Apple Silicon runs them through emulation.
   mysql:
-    image: mysql:5.7
+    build:
+      context: .
+      dockerfile: .docker/mysql/Dockerfile
     platform: linux/amd64
     env_file: .env
     environment:
@@ -53,14 +55,13 @@ services:
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./.docker/mysql/my.cnf:/etc/mysql/conf.d/tripwire.cnf:ro
-      - ./.docker/mysql/tripwire.sql:/docker-entrypoint-initdb.d/01-tripwire.sql:ro
-      - ./.docker/mysql/02-sde-database.sh:/docker-entrypoint-initdb.d/02-sde-database.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
+      # First start loads the schema before MySQL accepts connections.
+      start_period: 120s
     restart: unless-stopped
 
   # One-off: downloads the Fuzzwork MySQL conversion of the EVE static data and imports it.
@@ -71,7 +72,8 @@ services:
     volumes:
       - ./.docker/sde/import.sh:/import.sh:ro
       - sde-cache:/sde
-    entrypoint: ["sh", "/import.sh"]
+    # tr strips Windows line endings in case of a CRLF checkout
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /import.sh > /tmp/import.sh && sh /tmp/import.sh \"$$@\"", "import"]
     depends_on:
       mysql:
         condition: service_healthy

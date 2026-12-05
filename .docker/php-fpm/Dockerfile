@@ -6,6 +6,11 @@ RUN docker-php-ext-install pdo_mysql \
 
 COPY .docker/php-fpm/tripwire.ini $PHP_INI_DIR/conf.d/tripwire.ini
 COPY .docker/php-fpm/entrypoint.sh /usr/local/bin/tripwire-entrypoint
+COPY .docker/cron/run.sh /usr/local/bin/tripwire-cron
+
+# Strip Windows line endings in case of a CRLF checkout
+RUN sed -i 's/\r$//' /usr/local/bin/tripwire-entrypoint /usr/local/bin/tripwire-cron $PHP_INI_DIR/conf.d/tripwire.ini \
+ && chmod +x /usr/local/bin/tripwire-entrypoint /usr/local/bin/tripwire-cron
 
 WORKDIR /opt/app
 ENTRYPOINT ["sh", "/usr/local/bin/tripwire-entrypoint"]
