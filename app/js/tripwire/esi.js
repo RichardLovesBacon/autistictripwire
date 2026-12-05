@@ -22,7 +22,8 @@ tripwire.esi = function() {
             }
 
             $.ajax({
-                url: baseUrl + "/v1/characters/"+ characterID +"/location/?" + $.param({"token": character.accessToken, "user_agent": userAgent}),
+                url: baseUrl + "/v1/characters/"+ characterID +"/location/?" + $.param({"user_agent": userAgent}),
+                headers: {"Authorization": "Bearer "+ character.accessToken},
                 // headers: {"Authorization": "Bearer "+ character.accessToken, "X-User-Agent": userAgent},
                 type: "GET",
                 dataType: "JSON",
@@ -140,7 +141,8 @@ tripwire.esi = function() {
             }
 
             $.ajax({
-                url: baseUrl + "/v1/characters/"+ characterID +"/ship/?" + $.param({"token": character.accessToken, "user_agent": userAgent}),
+                url: baseUrl + "/v1/characters/"+ characterID +"/ship/?" + $.param({"user_agent": userAgent}),
+                headers: {"Authorization": "Bearer "+ character.accessToken},
                 // headers: {"Authorization": "Bearer "+ character.accessToken, "X-User-Agent": userAgent},
                 type: "GET",
                 dataType: "JSON",
@@ -340,7 +342,8 @@ tripwire.esi = function() {
 
     this.esi.characterStatus = function(characterID, reference) {
         return $.ajax({
-            url: baseUrl + "/v2/characters/" + characterID + "/online/?" + $.param({"token": tripwire.esi.characters[characterID].accessToken, "user_agent": userAgent}),
+            url: baseUrl + "/v2/characters/" + characterID + "/online/?" + $.param({"user_agent": userAgent}),
+                headers: {"Authorization": "Bearer "+ tripwire.esi.characters[characterID].accessToken},
             // headers: {"Authorization": "Bearer "+ tripwire.esi.characters[characterID].accessToken, "X-User-Agent": userAgent},
             type: "GET",
             dataType: "JSON",
