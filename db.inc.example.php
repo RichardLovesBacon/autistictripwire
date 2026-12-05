@@ -1,10 +1,15 @@
 <?php
 
+$dbHost = getenv('DB_HOST') ?: 'localhost';
+$dbName = getenv('DB_NAME') ?: 'tripwire';
+$dbUser = getenv('MYSQL_USER') ?: 'username';
+$dbPass = getenv('MYSQL_PASSWORD') ?: 'password';
+
 try {
     $mysql = new PDO(
-        'mysql:host=localhost;dbname=tripwire_database;charset=utf8',
-        'username',
-        'password',
+        'mysql:host=' . $dbHost . ';dbname=' . $dbName . ';charset=utf8',
+        $dbUser,
+        $dbPass,
         Array(
             PDO::ATTR_PERSISTENT     => true
         )
