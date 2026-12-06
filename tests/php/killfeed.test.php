@@ -14,7 +14,7 @@ function check($ok, $label, $detail = '') {
 $now = strtotime('2026-12-06T08:00:00Z');
 
 // An R2Z2 file as zKillboard publishes it: {killmail_id, hash, esi, zkb, sequence_id, uploaded_at}.
-function pkg($id, $system, $minutesAgo, array $attackers, $opts = array()) {
+function kf_pkg($id, $system, $minutesAgo, array $attackers, $opts = array()) {
 	global $now;
 	return array(
 		'killmail_id' => $id,
@@ -35,7 +35,7 @@ function pkg($id, $system, $minutesAgo, array $attackers, $opts = array()) {
 		),
 	);
 }
-function att($corp, $ship, $weapon, $final = false) {
+function kf_att($corp, $ship, $weapon, $final = false) {
 	$a = array('character_id' => 1, 'corporation_id' => $corp, 'ship_type_id' => $ship, 'weapon_type_id' => $weapon, 'damage_done' => 10, 'security_status' => 0.5);
 	if ($final) $a['final_blow'] = true;
 	return $a;
@@ -43,7 +43,7 @@ function att($corp, $ship, $weapon, $final = false) {
 
 // --- Slim rows ---
 
-$row = tp_killfeed_row(pkg(101, 31000005, 3, array(att(98000002, 587, 2873, true))));
+$row = tp_killfeed_row(kf_pkg(101, 31000005, 3, array(kf_att(98000002, 587, 2873, true))));
 check($row !== null && $row['killID'] === 101 && $row['systemID'] === 31000005, 'row: ids');
 check($row['killTime'] === $now - 180, 'row: time');
 check($row['shipTypeID'] === 587 && abs($row['value'] - 15000000.5) < 0.01 && $row['npc'] === 0 && $row['pod'] === 0 && $row['onGate'] === 0, 'row: summary columns', json_encode($row));
@@ -52,8 +52,8 @@ check($row['data']['zkb']['labels'] === array('pvp', 'loc:w-space') && !isset($r
 check($row['data']['attackers'][0] === array('character_id' => 1, 'corporation_id' => 98000002, 'ship_type_id' => 587, 'weapon_type_id' => 2873, 'final_blow' => true), 'row: attacker trimmed');
 
 $big = array();
-for ($i = 0; $i < 100; $i++) $big[] = att(98000003, 587, 2873, $i === 77);
-$row = tp_killfeed_row(pkg(102, 30000142, 1, $big, array('ship' => 670, 'location' => 50000001)));
+for ($i = 0; $i < 100; $i++) $big[] = kf_att(98000003, 587, 2873, $i === 77);
+$row = tp_killfeed_row(kf_pkg(102, 30000142, 1, $big, array('ship' => 670, 'location' => 50000001)));
 check(count($row['data']['attackers']) === TP_KILLFEED_MAX_ATTACKERS && $row['attackers'] === 100 && $row['data']['attacker_count'] === 100, 'row: big fight capped, count kept');
 check(!empty($row['data']['attackers'][0]['final_blow']), 'row: final blow kept on a big fight');
 check($row['pod'] === 1 && $row['onGate'] === 1, 'row: pod on a gate');
@@ -64,7 +64,7 @@ check(tp_killfeed_row('nonsense') === null, 'row: not an array');
 
 // --- Reading the stream ---
 
-function fake(array $responses) {
+function kf_fake(array $responses) {
 	$calls = array();
 	$fn = function($url) use (&$responses, &$calls) {
 		$calls[] = $url;
@@ -74,33 +74,33 @@ function fake(array $responses) {
 	return array($fn, function() use (&$calls) { return $calls; });
 }
 
-list($get) = fake(array('sequence.json' => array(200, array('sequence' => 500))));
+list($get) = kf_fake(array('sequence.json' => array(200, array('sequence' => 500))));
 $s = tp_killfeed_step(null, $get);
 check($s['event'] === 'start' && $s['seq'] === 500, 'step: starts at the tip');
 
-list($get) = fake(array('/500.json' => array(200, pkg(1, 30000142, 0, array()))));
+list($get) = kf_fake(array('/500.json' => array(200, kf_pkg(1, 30000142, 0, array()))));
 $s = tp_killfeed_step(500, $get);
 check($s['event'] === 'kill' && $s['seq'] === 501 && $s['kill']['killmail_id'] === 1 && $s['sleep'] === 100, 'step: a kill, then the next number ~100 ms later');
 
-list($get, $calls) = fake(array('sequence.json' => array(200, array('sequence' => 500))));
+list($get, $calls) = kf_fake(array('sequence.json' => array(200, array('sequence' => 500))));
 $s = tp_killfeed_step(501, $get);
 check($s['event'] === 'caught-up' && $s['seq'] === 501 && $s['sleep'] >= 6000, 'step: 404 at the tip waits 6 s on the same number', json_encode($s));
 
-list($get) = fake(array('sequence.json' => array(200, array('sequence' => 520))));
+list($get) = kf_fake(array('sequence.json' => array(200, array('sequence' => 520))));
 $s = tp_killfeed_step(501, $get);
 check($s['event'] === 'gap' && $s['seq'] === 502, 'step: 404 below the tip is a hole, skipped');
 
-list($get) = fake(array('sequence.json' => array(200, array('sequence' => 501 + TP_KILLFEED_MAX_LAG + 5))));
+list($get) = kf_fake(array('sequence.json' => array(200, array('sequence' => 501 + TP_KILLFEED_MAX_LAG + 5))));
 $s = tp_killfeed_step(501, $get);
 check($s['event'] === 'skip-ahead' && $s['seq'] === 501 + TP_KILLFEED_MAX_LAG + 5, 'step: far behind jumps to the tip');
 
-list($get) = fake(array('/501.json' => array(429, null)));
+list($get) = kf_fake(array('/501.json' => array(429, null)));
 $s = tp_killfeed_step(501, $get, 0);
 $s2 = tp_killfeed_step(501, $get, 3);
 check($s['event'] === 'error' && $s['seq'] === 501 && $s2['sleep'] > $s['sleep'], 'step: errors keep the number and back off further each time');
-list($get) = fake(array('/501.json' => array(403, null)));
+list($get) = kf_fake(array('/501.json' => array(403, null)));
 check(tp_killfeed_step(501, $get)['sleep'] >= 600000, 'step: 403 (banned) waits ten minutes');
-list($get) = fake(array('sequence.json' => array(0, null)));
+list($get) = kf_fake(array('sequence.json' => array(0, null)));
 $s = tp_killfeed_step(null, $get);
 check($s['event'] === 'error' && $s['seq'] === null, 'step: no tip yet is an error, not a start');
 
@@ -116,19 +116,19 @@ $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->exec('CREATE TABLE live_kills (killID INTEGER PRIMARY KEY, systemID INT, killTime INT, shipTypeID INT, value REAL, npc INT, pod INT, onGate INT, attackers INT, data TEXT)');
 $db->exec('CREATE TABLE killfeed_state (id INT PRIMARY KEY, sequence INT, polledAt INT, lastKillAt INT)');
 $ins = $db->prepare('INSERT INTO live_kills VALUES (:killID, :systemID, :killTime, :shipTypeID, :value, :npc, :pod, :onGate, :attackers, :data)');
-function put($ins, $row) {
+function kf_put($ins, $row) {
 	$ins->execute(array(':killID' => $row['killID'], ':systemID' => $row['systemID'], ':killTime' => $row['killTime'], ':shipTypeID' => $row['shipTypeID'],
 		':value' => $row['value'], ':npc' => $row['npc'], ':pod' => $row['pod'], ':onGate' => $row['onGate'], ':attackers' => $row['attackers'], ':data' => json_encode($row['data'])));
 }
 // A gate camp in Rancer: two kills on the gate, one by a bubbling dictor.
-put($ins, tp_killfeed_row(pkg(201, 30003504, 4, array(att(98000004, 22456, 2873, true), att(98000004, 587, 2873)), array('location' => 50000010))));
-put($ins, tp_killfeed_row(pkg(202, 30003504, 6, array(att(98000004, 587, 2873, true)), array('location' => 50000010, 'ship' => 670))));
+kf_put($ins, tp_killfeed_row(kf_pkg(201, 30003504, 4, array(kf_att(98000004, 22456, 2873, true), kf_att(98000004, 587, 2873)), array('location' => 50000010))));
+kf_put($ins, tp_killfeed_row(kf_pkg(202, 30003504, 6, array(kf_att(98000004, 587, 2873, true)), array('location' => 50000010, 'ship' => 670))));
 // Smartbombs in Uedama.
-put($ins, tp_killfeed_row(pkg(203, 30002768, 2, array(att(98000005, 24690, 3954, true)))));
+kf_put($ins, tp_killfeed_row(kf_pkg(203, 30002768, 2, array(kf_att(98000005, 24690, 3954, true)))));
 // Rats killing a ratter in a hole: says nothing about players.
-put($ins, tp_killfeed_row(pkg(204, 31000005, 1, array(att(500021, 30001, 0, true)), array('npc' => true))));
+kf_put($ins, tp_killfeed_row(kf_pkg(204, 31000005, 1, array(kf_att(500021, 30001, 0, true)), array('npc' => true))));
 // An old kill, outside the hour.
-put($ins, tp_killfeed_row(pkg(205, 30000142, 90, array(att(98000006, 587, 2873, true)))));
+kf_put($ins, tp_killfeed_row(kf_pkg(205, 30000142, 90, array(kf_att(98000006, 587, 2873, true)))));
 
 $groups = function($ids) { return array(3954 => 'Smart Bomb', 22456 => 'Interdictor', 587 => 'Frigate', 2873 => 'Projectile Weapon', 24690 => 'Battleship'); };
 $v = tp_killfeed_verdicts($db, array(30003504, 30002768, 31000005, 30000142), $now, $groups);
