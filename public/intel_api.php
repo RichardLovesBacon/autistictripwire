@@ -97,4 +97,48 @@ if ($action === 'deep') {
 	tp_json_out(array('id' => $id, 'profile' => $profile));
 }
 
+// Shared intel map: a scout's paste, pinned to a system for the whole mask.
+if ($action === 'pin' || $action === 'system') {
+	require_once('../db.php');
+	$maskID = isset($_SESSION['mask']) ? $_SESSION['mask'] : null;
+	if ($maskID === null) tp_json_out(array('error' => 'No mask'), 400);
+
+	if ($action === 'pin') {
+		$raw = json_decode((string) file_get_contents('php://input'), true);
+		$systemID = isset($raw['systemID']) ? (int) $raw['systemID'] : 0;
+		if ($systemID <= 0) tp_json_out(array('error' => 'Bad system'), 400);
+		$pilots = tp_intel_clean_pin(isset($raw['pilots']) ? $raw['pilots'] : array());
+		$data = json_encode($pilots);
+		if (strlen($data) > 1000000) tp_json_out(array('error' => 'Too much intel'), 413);
+		$scout = isset($raw['scout']) && is_string($raw['scout']) ? mb_substr($raw['scout'], 0, 100) : null;
+
+		$mysql->prepare('DELETE FROM system_intel WHERE maskID = :maskID AND time < NOW() - INTERVAL ' . TP_INTEL_PIN_MAX_AGE . ' SECOND')->execute(array(':maskID' => $maskID));
+		if (!$pilots) {
+			$stmt = $mysql->prepare('DELETE FROM system_intel WHERE maskID = :maskID AND systemID = :systemID');
+			$stmt->execute(array(':maskID' => $maskID, ':systemID' => $systemID));
+			tp_json_out(array('result' => true, 'cleared' => true));
+		}
+		$stmt = $mysql->prepare('INSERT INTO system_intel (maskID, systemID, scoutName, createdByID, createdByName, data, time)
+			VALUES (:maskID, :systemID, :scout, :byID, :byName, :data, NOW())
+			ON DUPLICATE KEY UPDATE scoutName = VALUES(scoutName), createdByID = VALUES(createdByID), createdByName = VALUES(createdByName), data = VALUES(data), time = NOW()');
+		$ok = $stmt->execute(array(
+			':maskID' => $maskID, ':systemID' => $systemID, ':scout' => $scout,
+			':byID' => isset($_SESSION['characterID']) ? (int) $_SESSION['characterID'] : null,
+			':byName' => isset($_SESSION['characterName']) ? $_SESSION['characterName'] : null,
+			':data' => $data,
+		));
+		tp_json_out(array('result' => (bool) $ok));
+	}
+
+	$systemID = isset($_GET['systemID']) ? (int) $_GET['systemID'] : 0;
+	$stmt = $mysql->prepare('SELECT systemID, scoutName, createdByName, data, UNIX_TIMESTAMP(time) AS t, UNIX_TIMESTAMP() AS now FROM system_intel WHERE maskID = :maskID AND systemID = :systemID AND time > NOW() - INTERVAL ' . TP_INTEL_PIN_MAX_AGE . ' SECOND');
+	$stmt->execute(array(':maskID' => $maskID, ':systemID' => $systemID));
+	$row = $stmt->fetch(PDO::FETCH_ASSOC);
+	if (!$row) tp_json_out(array('error' => 'No intel for that system'), 404);
+	tp_json_out(array(
+		'systemID' => (int) $row['systemID'], 'scout' => $row['scoutName'], 'by' => $row['createdByName'],
+		'time' => (int) $row['t'], 'now' => (int) $row['now'], 'pilots' => json_decode($row['data'], true) ?: array(),
+	));
+}
+
 tp_json_out(array('error' => 'Unknown action'), 400);

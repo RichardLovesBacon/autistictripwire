@@ -128,5 +128,23 @@ $list = array(array('killmail_id' => 5, 'zkb' => array('hash' => 'a')), array('k
 check(array_keys(tp_intel_newest($list, 2)) === array(9, 7), 'newest killmails first, capped');
 check(tp_intel_newest(null, 5) === array(), 'newest: no answer');
 
+// ---- Shared pins are rebuilt from scratch ----
+$dirty = array(
+	array('id' => '42', 'name' => str_repeat('x', 80), 'ships' => array(array('id' => 587, 'name' => 'Rifter'), 'junk'),
+		'corporation' => array('id' => 5, 'name' => '<b>Corp</b>'), 'alliance' => array('id' => 0, 'name' => 'none'),
+		'stats' => array('known' => 1, 'kills' => '12', 'danger' => 250, 'gang' => -5, 'lastActiveMonth' => '<script>', 'topShips' => array(array('id' => 1, 'name' => 'A', 'kills' => 2)), 'evil' => 'x'),
+		'profile' => array('tags' => array(array('key' => 'cyno', 'label' => '<img onerror=alert(1)>', 'level' => 'x" onclick="y', 'count' => 3), array('key' => 'made-up')),
+			'flyWith' => array('alliances' => array(array('id' => 9, 'name' => 'Ally', 'kills' => 4, 'share' => 7))), 'avgFleet' => '3.33', 'sample' => array('kills' => 30, 'losses' => 20))),
+	array('id' => 'abc'),
+	'not a pilot',
+);
+$clean = tp_intel_clean_pin($dirty);
+check(count($clean) === 1 && $clean[0]['id'] === 42, 'pin: only real pilots kept', json_encode($clean));
+check(mb_strlen($clean[0]['name']) === 37 && count($clean[0]['ships']) === 1 && $clean[0]['alliance'] === null, 'pin: lengths, ships, empty alliance');
+check($clean[0]['stats']['danger'] === 100 && $clean[0]['stats']['gang'] === 0 && $clean[0]['stats']['kills'] === 12 && $clean[0]['stats']['lastActiveMonth'] === null && !isset($clean[0]['stats']['evil']), 'pin: stats clamped and typed');
+check(count($clean[0]['profile']['tags']) === 1 && $clean[0]['profile']['tags'][0]['label'] === 'Cyno' && $clean[0]['profile']['tags'][0]['level'] === 'bad', 'pin: tags rebuilt from server meta', json_encode($clean[0]['profile']['tags']));
+check($clean[0]['profile']['flyWith']['alliances'][0]['share'] === 1.0 && $clean[0]['profile']['flyWith']['corporations'] === array() && $clean[0]['profile']['avgFleet'] === 3.3, 'pin: flies-with clamped');
+check(tp_intel_clean_pin('nope') === array() && count(tp_intel_clean_pin(array_fill(0, 150, array('id' => 1)))) === TP_INTEL_MAX_PILOTS, 'pin: bad input and cap');
+
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
