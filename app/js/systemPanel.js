@@ -13,7 +13,8 @@ const systemPanel = new function() {
 	};
 	
 	function renderFlare() {
-		const flare = chain.data.flares[viewingSystemID];
+		// Flares arrive with the first refresh; a redraw before that (e.g. the FW update) has none yet
+		const flare = (chain.data.flares || {})[viewingSystemID];
 		return flare ? '<div id="flare-text">Flared ' +
 			'<span class="flare-' + flare.flare + '">' + flare.flare + 
 			(flare.reason ? ': ' + _.escape(flare.reason) : '') +
