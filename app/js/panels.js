@@ -18,7 +18,8 @@ tripwire.panels = (function() {
         {id: "chainWidget",      title: "Chain",      defaultVisible: true},
         {id: "intelWidget",      title: "Intel",      defaultVisible: true},
         {id: "appraisalWidget",  title: "Price check", defaultVisible: true},
-        {id: "structuresWidget", title: "Structures", defaultVisible: true}
+        {id: "structuresWidget", title: "Structures", defaultVisible: true},
+        {id: "routeWidget",      title: "Route",      defaultVisible: true}
     ];
 
     function def(id) {
