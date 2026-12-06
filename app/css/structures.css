@@ -1,0 +1,9 @@
+/* Structures panel (app/js/structures.js). */
+#structuresWidget .content { overflow: auto; }
+#structuresWidget h4 { margin: 6px 0 2px; font-size: 12px; font-weight: bold; color: var(--n-800); }
+#structuresWidget h4 a { font-weight: normal; font-size: 10px; }
+#structuresWidget .structures-timer { color: var(--data-bronze); font-weight: bold; }
+#structuresWidget .structures-countdown { font-family: Consolas, monospace; }
+#structuresWidget .structures-past { opacity: .55; }
+#structuresWidget .structures-dismiss { color: var(--n-600); text-decoration: none; }
+#structuresWidget .structures-dismiss:hover { color: var(--data-danger); }

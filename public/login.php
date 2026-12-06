@@ -272,7 +272,12 @@ if ($mode == 'login') {
 				$esi->login();
 			}
 		} else if ($login == 'esi') {
-			$esi->login('esi-location.read_online.v1 esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-ui.write_waypoint.v1 esi-ui.open_window.v1', 'evessoesi');
+			$scopes = 'esi-location.read_online.v1 esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-ui.write_waypoint.v1 esi-ui.open_window.v1';
+			// Structure timers (structures.inc.php): only when the EVE application has these scopes, or SSO refuses the login.
+			if (defined('ENABLE_STRUCTURE_SCOPES') && ENABLE_STRUCTURE_SCOPES) {
+				$scopes .= ' esi-corporations.read_structures.v1 esi-characters.read_notifications.v1';
+			}
+			$esi->login($scopes, 'evessoesi');
 		}
 	}
 } else if (isset($_COOKIE['tripwire'])) {

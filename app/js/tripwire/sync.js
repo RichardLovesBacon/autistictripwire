@@ -120,6 +120,10 @@ tripwire.sync = function(mode, data, successCallback, alwaysCallback) {
                 tripwire.chainIntel.sync(data.systemIntel);
             }
 
+            if (data.structures && tripwire.structures) {
+                tripwire.structures.sync(data.structures);
+            }
+
 			tripwire.updateReturnStatus();
 
             tripwire.active(data.activity);
