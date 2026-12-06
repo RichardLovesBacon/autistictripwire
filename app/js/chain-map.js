@@ -575,6 +575,7 @@ var chain = new function() {
 
 			this.renderer.draw(this.data.map, this.data.lines, collapsedSystems); // 150ms
 			if (tripwire.chainIntel) { tripwire.chainIntel.render(); } // intel badges (chain-intel.js)
+			if (tripwire.liveKills) { tripwire.liveKills.render(); } // live kill badges (live-kills.js)
 			//this.map.draw(this.newView(data.map), this.options); // 150ms
 
 //			this.renderer.lines(data); // 300ms
@@ -665,6 +666,7 @@ var chain = new function() {
 		chain.flares(chain.data.flares);
 
 		if (tripwire.chainIntel) { tripwire.chainIntel.render(); }
+		if (tripwire.liveKills) { tripwire.liveKills.render(); }
 
 		chain.grid();
 
