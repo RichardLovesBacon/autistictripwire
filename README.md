@@ -97,6 +97,10 @@ The **Route** panel plans routes through k-space gates, every wormhole on your m
 - **Scout intel**: systems with danger/caution intel badges on the chain map.
 - The avoid list from Options (when on) and Zarzakh, as the chain map's own routing does.
 
+Under each route the panel says why it chose it: what the fastest route would have been and which dangerous systems it avoids, how many lowsec/nullsec systems it passes and what an all-highsec route would cost, and whether an EVE-Scout Thera/Turnur connection was used (and how many jumps it saves) or none helped. The last line shows what the plan had to go on: ESI kill data, zKillboard checks, EVE-Scout connections and chain holes. If two modes give the same route, that line and the "why" say whether that's because nothing on the way is dangerous or because there's no data.
+
+Lowsec and nullsec systems carry a small danger of their own even with no recent kills, so Safest leans away from them when the highsec way isn't much longer.
+
 **Ship** leaves out holes too small for the hull (Gates only uses no holes at all). EOL, under-1-hour, destab and crit holes cost a little extra. **Mode** is how much a detour is worth to stay out of trouble: Fastest ignores danger, Balanced weighs it, Safest goes a long way round. **Space** can prefer or insist on highsec.
 
 - **Plan**: from your active character's location (or the From box) to the To box.
