@@ -5,7 +5,8 @@ const systemPanel = new function() {
 		var html = [
 			renderFlare(),
 			renderRoute((exits || []).map(function(x) { return x  - 30000000; }), true, 'chain', 'To chain'), 
-			renderRoute(guidance_profiles.blueLootSystems, false, 'blue-loot', 'Blue loot buyer')
+			renderRoute(guidance_profiles.blueLootSystems, false, 'blue-loot', 'Blue loot buyer'),
+			renderRoute(guidance_profiles.redLootSystems, false, 'red-loot', 'Red loot buyer')
 		].filter(function(x) { return x; }).join('');
 		$("#infoExtra").html(html);
 		Tooltips.attach($("#infoExtra [data-tooltip]"));
