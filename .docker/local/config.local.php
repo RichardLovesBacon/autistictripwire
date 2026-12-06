@@ -1,7 +1,8 @@
 <?php
 
 // Local Docker config: settings come from .env (see .env.local.example).
-// Copied to the repo root as config.php on first start of docker-compose.local.yml.
+// Copied to the repo root as config.php on first start of docker-compose.local.yml;
+// mounted read-only as config.php by docker-compose.hosted.yml.
 date_default_timezone_set('UTC');
 
 function tripwire_env($name, $default) {
