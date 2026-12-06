@@ -5,6 +5,8 @@
 
 **Hosting a shared Tripwire for your group** (on a NUC, home PC or VPS, with HTTPS, backups and a setup script): see [HOSTING.md](HOSTING.md).
 
+**Using Tripwire** (a guide to each panel for the people you host it for): see [USER-GUIDE.md](USER-GUIDE.md).
+
 ### Setup guide for Linux  
 
 **Requirements:**  
