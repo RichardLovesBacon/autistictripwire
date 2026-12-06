@@ -21,6 +21,7 @@ define('EVE_SSO_SECRET', tripwire_env('EVE_SSO_SECRET', 'secret'));
 define('EVE_SSO_REDIRECT', tripwire_env('EVE_SSO_REDIRECT', 'http://localhost/index.php?mode=sso'));
 
 define('ENABLE_SEARCH_SCOPE', filter_var(tripwire_env('ENABLE_SEARCH_SCOPE', 'true'), FILTER_VALIDATE_BOOLEAN));
+define('ENABLE_STRUCTURE_SCOPES', filter_var(tripwire_env('ENABLE_STRUCTURE_SCOPES', 'false'), FILTER_VALIDATE_BOOLEAN));
 define('ENABLE_ANALYTICS', false);
 define('ENABLE_DONATIONS', false);
 

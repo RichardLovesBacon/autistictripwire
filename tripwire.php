@@ -400,6 +400,16 @@ $system = $_REQUEST['system'] ?? '';
 					<?php tp_appraisal_markup(true); ?>
 				</div>
 			</li>
+			<li id="structuresWidget" class="gridWidget" data-row="22" data-col="1" data-sizex="21" data-sizey="7" data-min-sizex="8" data-min-sizey="4" style="width: 1150px; height: 410px;">
+				<div class="controls">
+					<div style="float: right;">
+						<a href="#" class="structures-reload tp-popout" data-tooltip="Reload structures">&#8635;</a>
+					</div>
+				</div>
+				<div class="content">
+					<div class="tp-tool structures-body"><p class="tp-status">Structures, reinforcement timers and structure alerts for the corporations of tracked characters on this mask appear here.</p></div>
+				</div>
+			</li>
 		</ul>
 	</div>
 
