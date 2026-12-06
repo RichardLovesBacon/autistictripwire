@@ -23,17 +23,18 @@ var layout = (function() {
 	var SIDE = 10;           // breathing room left and right
 	var MIN_CELL = [28, 22]; // below this the page scrolls rather than squash panels
 
-	// Layouts saved before this version were in 50px cells. They would be
-	// stretched out of shape on the new grid, so they are set aside (not
-	// deleted: the saved copy is only replaced when you next save a layout).
-	var VERSION = 2;
+	// Layouts saved before this version are set aside once (not deleted: the
+	// saved copy is only replaced when you next save a layout).
+	// 1: 50px cells, which would be stretched out of shape on this grid.
+	// 2: the first fitted default, with Intel and Signatures the other way round.
+	var VERSION = 3;
 
 	var PANELS = [
 		{id: "infoWidget",       title: "System",      col: 1,  row: 1,  sizex: 6,  sizey: 6, minx: 4, miny: 3, visible: true},
-		{id: "intelWidget",      title: "Intel",       col: 1,  row: 7,  sizex: 6,  sizey: 5, minx: 4, miny: 3, visible: true},
+		{id: "signaturesWidget", title: "Signatures",  col: 1,  row: 7,  sizex: 6,  sizey: 5, minx: 4, miny: 2, visible: true},
 		{id: "appraisalWidget",  title: "Price check", col: 1,  row: 12, sizex: 6,  sizey: 5, minx: 4, miny: 3, visible: true},
 		{id: "chainWidget",      title: "Chain",       col: 7,  row: 1,  sizex: 12, sizey: 9, minx: 4, miny: 3, visible: true},
-		{id: "signaturesWidget", title: "Signatures",  col: 7,  row: 10, sizex: 12, sizey: 7, minx: 4, miny: 2, visible: true},
+		{id: "intelWidget",      title: "Intel",       col: 7,  row: 10, sizex: 12, sizey: 7, minx: 4, miny: 3, visible: true},
 		{id: "routeWidget",      title: "Route",       col: 19, row: 1,  sizex: 6,  sizey: 6, minx: 4, miny: 3, visible: true},
 		{id: "fleetWidget",      title: "Fleet",       col: 19, row: 7,  sizex: 6,  sizey: 5, minx: 4, miny: 3, visible: true},
 		{id: "structuresWidget", title: "Structures",  col: 19, row: 12, sizex: 6,  sizey: 5, minx: 4, miny: 3, visible: true},

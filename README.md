@@ -87,7 +87,7 @@ Each one has its own section below.
 
 ### Panel layout
 
-The default layout fits every panel in the window: System, Intel and Price check on the left, the chain map over Signatures in the middle, Route, Fleet and Structures on the right. The grid stretches with the window, so a layout you arrange keeps its shape on a bigger or smaller screen.
+The default layout fits every panel in the window: System, Signatures and Price check on the left, the chain map over Intel in the middle, Route, Fleet and Structures on the right. The grid stretches with the window, so a layout you arrange keeps its shape on a bigger or smaller screen.
 
 Click the layout icon (top right, "Customize layout") to drag panels by their header and resize them from the corner. While it's open, a menu lets you show or hide each panel and **Reset to default layout**. Click the icon again to save. The Comments panel is off by default; tick it in that menu to bring it back (its comments are kept either way).
 
@@ -95,7 +95,7 @@ A layout saved before this grid (50px cells) is ignored once, so everyone starts
 
 ### Pilot intel and price check
 
-Two panels in the main view, **Intel** and **Price check** (left of the chain map by default; move or resize them with "Customize layout"). The ↗ in each panel's header opens the same tool as its own page, `intel.php` / `appraisal.php`, handy on a second monitor:
+Two panels in the main view, **Intel** and **Price check** (Intel under the chain map and Price check on the left by default; move or resize them with "Customize layout"). The ↗ in each panel's header opens the same tool as its own page, `intel.php` / `appraisal.php`, handy on a second monitor:
 
 - **Intel**: paste pilots copied from Local, the overview, a fleet window or chat. Names are resolved with ESI, a ship on the same line is paired with its pilot, and each pilot's zKillboard record (danger, kills, losses, solo, gang, kills in the past 7 days, most-flown ships) fills in.
   **Intel on the chain map:** flag one tracked character as the scout (the magnifier on its card under the header portrait; one scout at a time). Every Intel paste is then pinned to the system the scout is in, and that system's node on the chain map gets a badge with the pilot count: red when any pilot looks dangerous (high danger ratio and kills this week, or a Cyno / Covert cyno / Bait? / Black Ops / Capitals / Supers / Awoxer tag), amber for active PvP pilots, green when nothing looks scary (likely targets). Hover for the list, click to open it in the Intel pane again. Pins are shared with everyone on the mask (stored in the `system_intel` table, created automatically by `db-update.php`, and picked up on the normal refresh), so the chain map works as a shared intel map. They last two hours, fade after 30 minutes, and a new paste in the same system replaces the old one. To clear them for everyone on the mask, right-click a badge, or right-click a system name and use Intel > Clear intel here / Clear all intel (whole mask).
