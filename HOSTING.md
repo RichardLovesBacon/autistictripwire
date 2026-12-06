@@ -103,17 +103,19 @@ it doesn't drop off in six months.
    application with **Authentication & API Access**.
 2. **Callback URL:** `https://YOUR-ADDRESS/index.php?mode=sso`, matching it
    exactly.
-3. Add these scopes:
+3. Add these scopes. Add all of them, even for features you don't plan to
+   use yet: the setup script turns every feature on, and EVE refuses the login
+   if Tripwire asks for a scope the application doesn't have.
 
    ```
    esi-location.read_location.v1
    esi-location.read_ship_type.v1
+   esi-location.read_online.v1
    esi-ui.open_window.v1
    esi-ui.write_waypoint.v1
-   esi-characters.read_corporation_roles.v1
-   esi-location.read_online.v1
-   esi-characters.read_titles.v1
    esi-search.search_structures.v1
+   esi-characters.read_corporation_roles.v1
+   esi-characters.read_titles.v1
    esi-corporations.read_structures.v1
    esi-characters.read_notifications.v1
    esi-fleets.read_fleet.v1
@@ -121,10 +123,18 @@ it doesn't drop off in six months.
    esi-assets.read_assets.v1
    ```
 
-   The two structure scopes feed the Structures panel (see
-   [Structure timers](#structure-timers)), and the two fleet scopes the Fleet
-   panel (see [Fleet management](#fleet-management)). The assets scope lets the
-   wormhole rolling tools see whether a ship has a prop mod or Higgs Anchor fitted.
+   What each one is for, and the `.env` switch that makes Tripwire ask for it
+   (see [Settings in .env](#settings-in-env)):
+
+   | Scope | Used for | Switch |
+   |---|---|---|
+   | `esi-location.read_location.v1`, `esi-location.read_ship_type.v1`, `esi-location.read_online.v1` | Tracking: where each character is and what it flies, wormhole jump logging | Always on |
+   | `esi-ui.open_window.v1`, `esi-ui.write_waypoint.v1` | Show Info and Set Destination from Tripwire, the Route panel's **Set waypoints** | Always on |
+   | `esi-search.search_structures.v1` | Searching EVE for characters, corps and alliances to add to a mask. Asked for when someone logs in to Tripwire | `ENABLE_SEARCH_SCOPE` |
+   | `esi-characters.read_corporation_roles.v1`, `esi-characters.read_titles.v1` | Checking a CEO or director's roles when they register a corporation account | Always on, asked only then |
+   | `esi-corporations.read_structures.v1`, `esi-characters.read_notifications.v1` | Structures panel: timers, attack alerts, fuel | `ENABLE_STRUCTURE_SCOPES` |
+   | `esi-fleets.read_fleet.v1`, `esi-fleets.write_fleet.v1` | Fleet panel: roster, fleet badges on the map, **Build fleet** | `ENABLE_FLEET_SCOPES` |
+   | `esi-assets.read_assets.v1` | Wormhole rolling: whether a ship has a prop mod or Higgs Anchor fitted | `ENABLE_ASSET_SCOPE` |
 
 4. Keep the page open. You need its **Client ID** and **Secret Key** next.
 
@@ -139,7 +149,8 @@ has to match its address.
 
 It asks which option you picked, your address, the token or key from step 3,
 and your EVE Client ID and Secret. It then writes a `.env` file with long
-random database passwords. **Back up `.env` somewhere safe**, such as a
+random database passwords and every feature switched on (see
+[Settings in .env](#settings-in-env)). **Back up `.env` somewhere safe**, such as a
 password manager. It holds every secret for your install, and you need it to
 restore a backup.
 
@@ -166,6 +177,12 @@ control who sees which signatures.
 
 Quick check from the computer itself: `curl -I http://localhost:8080` should
 answer `200 OK`.
+
+## 7. Show your corp around
+
+Send everyone the address and the [user guide](USER-GUIDE.md). It covers
+logging in, adding characters, and how to use each panel: the chain map,
+Intel, the Route planner, Fleet, Structures and wormhole rolling.
 
 ## Everyday commands
 
@@ -209,46 +226,143 @@ gunzip -c backups/tripwire-YYYYMMDD-HHMM.sql.gz | docker compose exec -T mysql s
 To move to a new computer, set it up with steps 1, 2 and 6, using a copy of
 your old `.env`, then restore your latest backup.
 
+## Settings in .env
+
+Every setting lives in `.env` in the `tripwire` folder. The setup script
+writes it; `.env.hosted.example` has the same list with comments. After you
+change anything, run `docker compose up -d` so the containers pick it up.
+
+| Setting | What it does | Default |
+|---|---|---|
+| `COMPOSE_FILE` | Makes plain `docker compose` use the hosted stack. Leave it alone | `docker-compose.hosted.yml` |
+| `COMPOSE_PROFILES` | Your way in: `tunnel`, `tailscale` or `caddy` | `tunnel` |
+| `TRIPWIRE_DOMAIN` | Your address, without `https://` | (required) |
+| `APP_NAME` | The name shown in the browser tab | `Tripwire` |
+| `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`, `MYSQL_PASSWORD` | Database logins. Never change them after the first start | (generated) |
+| `EVE_SSO_CLIENT`, `EVE_SSO_SECRET` | Your EVE application's Client ID and Secret Key | (required) |
+| `ENABLE_SEARCH_SCOPE` | Asks for `esi-search.search_structures.v1` at login, for EVE search in the mask settings | `true` |
+| `ENABLE_STRUCTURE_SCOPES` | Asks for the two structure scopes: the Structures panel | `true` from the setup script, `false` if missing |
+| `ENABLE_FLEET_SCOPES` | Asks for the two fleet scopes: the Fleet panel | `true` from the setup script, `false` if missing |
+| `ENABLE_ASSET_SCOPE` | Asks for `esi-assets.read_assets.v1`: fit detection for wormhole rolling | `true` from the setup script, `false` if missing |
+| `USER_AGENT` | Contact details sent to ESI and zKillboard | (required) |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Option A only | |
+| `TS_AUTHKEY`, `TS_HOSTNAME` | Option B only | `tripwire` |
+| `BACKUP_KEEP_DAYS` | Days of nightly backups kept in `backups/` | `14` |
+| `LOCAL_PORT` | Port for quick checks on the computer itself | `8080` |
+| `KILLFEED_KEEP_HOURS` | Hours of live kills kept for the map and Route panel | `24` |
+| `SDE_AUTO_REFRESH` | Daily universe data refresh from CCP | `true` |
+
+Turn an `ENABLE_..._SCOPE(S)` switch on only once the EVE application has the
+matching scopes (step 4). Otherwise EVE refuses every **Add character**.
+
+**About `config.php`.** The hosted stack doesn't read a `config.php` file: it
+builds the settings from `.env` on every start, and a `config.php` left in the
+folder is ignored. You only meet `config.php` if this computer once ran the
+local stack (`docker-compose.local.yml`) or a manual install. That file is
+written once and never updated, so it is missing the newer switches. Either
+add the matching lines by hand:
+
+```php
+define('ENABLE_STRUCTURE_SCOPES', true);
+define('ENABLE_FLEET_SCOPES', true);
+define('ENABLE_ASSET_SCOPE', true);
+```
+
+or delete `config.php` and restart, so it is created again from `.env`.
+
+## Turning on new features after an update
+
+The Structures panel, the Fleet panel and fit detection each need EVE scopes.
+If your Tripwire was set up before one of them existed, do this once after
+`git pull && docker compose up -d --build`:
+
+1. **EVE application.** Open it at
+   <https://developers.eveonline.com/applications>, choose to update it, and
+   tick any scope from the list in step 4 that it doesn't have yet. Save.
+2. **`.env`.** Make sure these lines are there and set to `true` (add any that
+   are missing):
+
+   ```
+   ENABLE_STRUCTURE_SCOPES=true
+   ENABLE_FLEET_SCOPES=true
+   ENABLE_ASSET_SCOPE=true
+   ```
+
+3. **Restart:** `docker compose up -d`. The database tables these features
+   need are created by the `migrate` step on its own.
+4. **Everyone re-adds their characters.** A character's EVE login only carries
+   the scopes that were asked for when it was added, so turning a switch on
+   does nothing for characters already in Tripwire. Each member opens
+   **Settings** (the gear, top right) → **Account Settings**, presses
+   **Add character**, and logs in with the same character again, approving the
+   new list on EVE's page. That replaces the character's old login, so there
+   is no need to remove it first. They repeat it for each character. The
+   [user guide](USER-GUIDE.md#adding-your-characters) has the same steps for
+   them.
+
+Until a character is re-added, the panels say so: the Structures footer lists
+characters missing a scope, the Fleet panel says the boss has no fleet write
+scope, and a Tracking card says "Fit not read".
+
+The same applies whenever you change scopes later: change the EVE
+application first, then `.env`, restart, and re-add characters.
+
 ## Structure timers
 
 The Structures panel shows your corps' structure timers, attack alerts, fuel
 and services to everyone on the mask (details in the
-[README](README.md#structure-timers)). On a hosted Tripwire:
+[README](README.md#structure-timers)). It needs the two structure scopes and
+`ENABLE_STRUCTURE_SCOPES=true` (see
+[Turning on new features](#turning-on-new-features-after-an-update)).
 
-1. The EVE application needs `esi-corporations.read_structures.v1` and
-   `esi-characters.read_notifications.v1` (step 4).
-2. `.env` needs `ENABLE_STRUCTURE_SCOPES=true`. The setup script writes it for
-   new installs. On an older install, add the line, then run
-   `docker compose -f docker-compose.hosted.yml up -d` so the containers pick
-   it up.
-3. Each member who wants their corp covered removes their character under
-   Characters, then adds it again, approving the new scopes. It must hold the
-   **Station Manager** or **Director** role in game for the structure list;
-   without the role, only notifications are read. One character with roles per
-   corp is enough; for an alliance, one per member corp.
+A corp is covered once someone re-adds a character that holds the
+**Station Manager** or **Director** role in game. Without the role, only that
+character's notifications are read. One character with roles per corp is
+enough; for an alliance, one per member corp.
 
 The `cron` container runs `structures.cron.php` every 3 minutes. Check it
-with `docker compose -f docker-compose.hosted.yml logs cron | grep -i structures`.
-The panel's footer says which characters are being read, and why any are not.
+with `docker compose logs cron | grep -i structures`. The panel's footer says
+which characters are being read, and why any are not.
 
 ## Fleet management
 
 The Fleet panel shows the fleet a tracked boss character is running to
-everyone on the mask, marks fleet members on the chain map, and builds fleets
-from shared templates (details in the [README](README.md#fleet-management)).
-On a hosted Tripwire:
-
-1. The EVE application needs `esi-fleets.read_fleet.v1` and
-   `esi-fleets.write_fleet.v1` (step 4).
-2. `.env` needs `ENABLE_FLEET_SCOPES=true`. The setup script writes it for new
-   installs. On an older install, add the line, then run
-   `docker compose -f docker-compose.hosted.yml up -d` so the containers pick
-   it up.
-3. Each member who bosses fleets removes their character under Characters,
-   then adds it again, approving the new scopes.
+everyone on the mask, marks fleet members on the chain map, counts the fleet
+by role and hull, checks it against a doctrine, and builds fleets from shared
+templates (details in the [README](README.md#fleet-management)). It needs the
+two fleet scopes and `ENABLE_FLEET_SCOPES=true` (see
+[Turning on new features](#turning-on-new-features-after-an-update)). Only the
+characters that boss fleets need re-adding.
 
 There is no cron job: the boss's own Tripwire tab reads the fleet while it is
-open.
+open. Templates and the last roster are kept in the database, so they are in
+your backups.
+
+## Wormhole rolling and fit detection
+
+Tripwire logs every jump a tracked character makes through a mapped hole,
+shows how much of the hole's mass is used on the chain map, and plans who
+jumps hot or cold to close it (details in the
+[README](README.md#rolling-wormholes-and-mass)). That part needs nothing set
+up.
+
+Fit detection is optional. With the assets scope and
+`ENABLE_ASSET_SCOPE=true`, Tripwire reads each tracked character's current
+ship fit to tick the Higgs Anchor toggle and use the prop mod's real mass.
+Members re-add their characters to turn it on. Without it, they set
+**Higgs** by hand and prop mods are counted as a 100MN (500MN on capitals).
+ESI caches assets for up to an hour, so a fresh refit can take a while to
+show.
+
+## Layout and look
+
+The default layout fits every panel on screen, and each member can hide,
+show, move and resize panels or reset to the default from the
+**Customize layout** button. The background is a plain dark gradient (a soft
+grey one in the light theme); a member who wants a picture sets one in
+**Settings**. All of this is kept per member, so there is nothing to set up.
+After an update that changes the default layout, a member's old saved layout
+is replaced once by the new default.
 
 ## Live kill feed
 
@@ -257,7 +371,7 @@ database for the chain map's kill badges and alerts and the Route panel's camp
 check (details in the [README](README.md#live-kill-feed)). It starts with the
 stack; there is nothing to configure. It keeps 24 hours of kills; set
 `KILLFEED_KEEP_HOURS` in `.env` to change that. Check it with
-`docker compose -f docker-compose.hosted.yml logs killfeed`: every 10 minutes it
+`docker compose logs killfeed`: every 10 minutes it
 logs how many kills it stored.
 
 ## Map and pilot intel
@@ -267,7 +381,7 @@ war targets and pilot history in Intel, and corp member lists from EVE Who
 all come from public data, so there's nothing to set up (details in the
 [README](README.md#where-the-intel-comes-from)). The `cron` container
 refreshes the list of running wars every hour. Check it with
-`docker compose -f docker-compose.hosted.yml logs cron | grep wars`.
+`docker compose logs cron | grep wars`.
 
 ## Universe data updates
 
@@ -277,7 +391,7 @@ anything changed (details in the
 [README](README.md#universe-data-from-the-sde)). Nothing to set up: the
 `migrate` step gives that one file to the web server user on every start so
 the job can write it. Check it with
-`docker compose -f docker-compose.hosted.yml logs cron | grep sde`. Most days
+`docker compose logs cron | grep sde`. Most days
 it logs `no SDE tables changed`.
 
 To see what the next update would change without writing anything:
