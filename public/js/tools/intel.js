@@ -37,6 +37,8 @@ window.tpIntel = (function() {
 			}));
 			var org = el("td", {}, [
 				p.corporation ? zk("corporation", p.corporation.id, p.corporation.name || "?") : null,
+				p.corporation ? el("button", { type: "button", className: "tp-orgbtn", "data-corp": p.corporation.id, "data-alliance": p.alliance ? p.alliance.id : "",
+					title: "Who's in this corp, and who joined or left it in the last 30 days (EVE Who)", text: "members" }) : null,
 				p.alliance ? el("br") : null,
 				p.alliance ? zk("alliance", p.alliance.id, p.alliance.name || "?") : null
 			]);
@@ -81,6 +83,49 @@ window.tpIntel = (function() {
 					title: h.previous && h.previous.length ? "Before: " + h.previous.map(function(c) { return c.name || c.id; }).join(", ") : "" }));
 			}
 		}
+
+		// Corp members, recent joins and departures from EVE Who, in a row under the pilot.
+		// One answer per corp, kept for the page; the server spaces and caches EVE Who calls.
+		var orgCache = {};
+		function when(t) {
+			var d = Math.max(0, Date.now() / 1000 - t);
+			return d < 3600 ? Math.max(1, Math.round(d / 60)) + "m ago" : (d < 86400 ? Math.round(d / 3600) + "h ago" : Math.round(d / 86400) + "d ago");
+		}
+		function orgDetail(d) {
+			var c = d.corporation, box = el("div", { className: "tp-org-detail" });
+			var head = [];
+			if (c.members !== null) { head.push(c.members.toLocaleString() + " members"); }
+			if (d.alliance && d.alliance.members !== null) { head.push("alliance " + d.alliance.members.toLocaleString()); }
+			head.push(c.joined.count + (c.joined.more ? "+" : "") + " joined, " + c.departed.count + (c.departed.more ? "+" : "") + " left in 30 days");
+			box.appendChild(el("div", {}, [el("b", { text: head.join(" · ") }), " ", el("a", { href: c.link, target: "_blank", rel: "noopener noreferrer", text: "full list on EVE Who" })]));
+			function list(label, people, withCorp) {
+				if (!people.length) { return; }
+				box.appendChild(el("div", {}, [label + ": "].concat(people.map(function(x, i) {
+					var bits = [i ? ", " : "", zk("character", x.id, x.name || String(x.id)), " " + when(x.time)];
+					if (withCorp && x.nowCorp) { bits.push(" → ", zk("corporation", x.nowCorp.id, x.nowCorp.name || String(x.nowCorp.id))); }
+					return el("span", {}, bits);
+				}))));
+			}
+			list("Joined", c.joined.recent, false);
+			list("Left", c.departed.recent, true);
+			if (c.errors && c.errors.length) { box.appendChild(el("div", { className: "tp-muted", text: "EVE Who: " + c.errors.join("; ") })); }
+			return box;
+		}
+		table.addEventListener("click", function(e) {
+			var btn = e.target.closest && e.target.closest(".tp-orgbtn");
+			if (!btn) { return; }
+			e.preventDefault();
+			var tr = btn.closest("tr"), next = tr.nextElementSibling;
+			if (next && next.classList.contains("tp-org-row")) { next.remove(); return; }
+			var cell = el("td", { colspan: tr.children.length, text: "Asking EVE Who…" });
+			var detail = el("tr", { className: "tp-org-row" }, [cell]);
+			tr.parentNode.insertBefore(detail, tr.nextSibling);
+			var corp = btn.getAttribute("data-corp"), alliance = btn.getAttribute("data-alliance");
+			var key = corp + ":" + alliance;
+			orgCache[key] = orgCache[key] || T.json("intel_api.php?action=org&corp=" + corp + (alliance ? "&alliance=" + alliance : ""));
+			orgCache[key].then(function(d) { cell.textContent = ""; cell.appendChild(orgDetail(d)); },
+				function(err) { delete orgCache[key]; cell.textContent = "EVE Who didn't answer: " + err.message; });
+		});
 
 		function fillStats(row, s) {
 			row.stats = s;
@@ -147,6 +192,7 @@ window.tpIntel = (function() {
 		}
 		function resort() {
 			if (!sortKey) { return; }
+			tbody.querySelectorAll(".tp-org-row").forEach(function(r) { r.remove(); });
 			rows.slice().sort(function(a, b) {
 				var x = sortValue(a, sortKey), y = sortValue(b, sortKey);
 				return (x < y ? -1 : x > y ? 1 : 0) * sortDir;

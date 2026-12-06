@@ -52,3 +52,8 @@
 .gridWidget .tp-tag-info { color: var(--data-info, var(--n-700)); }
 .gridWidget .tp-org { white-space: nowrap; }
 .gridWidget .tp-org.tp-other a { color: var(--data-warn); }
+
+/* EVE Who corp detail under a pilot (intel.js) */
+.gridWidget .tp-orgbtn { margin-left: 4px; padding: 0 4px; font-size: 10px; line-height: 14px; border: 1px solid currentColor; border-radius: 2px; background: none; color: var(--n-600, #888); cursor: pointer; }
+.gridWidget .tp-org-detail { padding: 4px 6px; font-size: 11px; line-height: 16px; white-space: normal; }
+.gridWidget .tp-org-detail > div + div { margin-top: 2px; }

@@ -98,6 +98,12 @@ Public ESI data, no login or scopes needed (`universe.inc.php`):
 
 The browser loads the sov and incursion overlay from `universe_api.php` at start and every 10 minutes.
 
+### Corp members, joins and departures (EVE Who)
+
+In Intel, the **members** button beside a pilot's corp opens a row under the pilot with what [EVE Who](https://evewho.com) knows about the corp: how many members it has (and its alliance), how many pilots joined and left in the last 30 days, the newest ten of each with when, and for each leaver the corp they're in now. "Full list on EVE Who" opens the whole member list. Useful for "who else is in the corp that lives in this hole?" and for spotting a corp that is bleeding members or recruiting fast.
+
+EVE Who allows 10 requests per 30 seconds, so calls from the whole install are queued about 3 seconds apart (`evewho.inc.php`) and each corp is cached for 6 hours. A corp takes three calls the first time, so the first look can take around 10 seconds.
+
 ### Structure timers
 
 The **Structures** panel shows, for the corporations of the tracked characters on your mask: every reinforcement timer counting down (with EVE time), structure alerts (under attack with shield/armor/hull and who, lost shields/armor, destroyed, low fuel, services offline, customs office and control tower attacks, sov reinforcements, moon extractions), and each structure's state, fuel left, reinforce hour and services. Everyone on the mask sees it; a new "under attack" alert pops up a red notice for anyone with Tripwire open. Alerts can be cleared for the whole mask with the × on each row.
