@@ -67,3 +67,5 @@ jobs:
         run: php tests/php/universe.test.php
       - name: EVE Who corp members, joins and departures
         run: php tests/php/evewho.test.php
+      - name: Universe data from the SDE over HTTP
+        run: php tests/php/sde.test.php
