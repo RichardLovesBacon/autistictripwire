@@ -140,6 +140,10 @@ $system = $_REQUEST['system'] ?? '';
 			</div>
 			<h3> | </h3>
 
+			<h3><a href="intel.php" target="tripwire-tools" data-tooltip="Paste pilots from Local or the overview and see their zKillboard history">Intel</a></h3>
+			<h3><a href="appraisal.php" target="tripwire-tools" data-tooltip="Paste items and see what they are worth">Price check</a></h3>
+			<h3> | </h3>
+
 			<i id="settings" style="font-size: 1.7em;" data-icon="settings" class="options" data-tooltip="Settings"></i>
 			<a href="#" style="font-size: 1.7em;" id="theme-toggle" class="themebtn" type="button" aria-label="Switch to light" data-tooltip="Switch to light">&#9788;</a>
 			<i id="layout" style="font-size: 1.7em;" data-icon="layout" data-tooltip="Customize layout"></i>
