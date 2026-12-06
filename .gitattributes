@@ -1,1 +1,9 @@
 *.* text=auto
+# Keep Unix line endings on files that run inside Linux containers, even on a
+# Windows checkout with core.autocrlf=true.
+*.sh       text eol=lf
+*.conf     text eol=lf
+*.cnf      text eol=lf
+*.yml      text eol=lf
+*.sql      text eol=lf
+Dockerfile text eol=lf

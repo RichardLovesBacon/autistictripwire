@@ -41,6 +41,22 @@
 
 
 
+### Running locally with Docker (your own PC)
+
+`docker-compose.local.yml` runs Tripwire at `http://localhost` without Traefik, a domain or HTTPS. It works on Windows, macOS and Linux.
+
+1. Create an EVE developer application at https://developers.eveonline.com/applications with the callback URL `http://localhost/index.php?mode=sso` and the scopes listed above.
+2. Copy `.env.local.example` to `.env` and fill in `EVE_SSO_CLIENT`, `EVE_SSO_SECRET`, `USER_AGENT` and new database passwords.
+3. `docker compose -f docker-compose.local.yml up -d --build`
+4. Open http://localhost
+
+On first start the `db-seed` container loads the schema, `config.php` and `db.inc.php` are created from `.docker/local/` (they read `.env`), and a `cron` container runs the scheduled jobs from `crontab-tw.txt`.
+
+- Logs: `docker compose -f docker-compose.local.yml logs -f php-fpm cron`
+- Stop: `docker compose -f docker-compose.local.yml down` (data is kept)
+- Start over with an empty database: `docker compose -f docker-compose.local.yml down -v`
+- Database UI: `docker compose -f docker-compose.local.yml --profile tools up -d adminer`, then http://localhost:8081 (server `mysql`)
+
 ### Setup guide for Docker  
 
 - Install Docker for your environment: https://www.docker.com/
