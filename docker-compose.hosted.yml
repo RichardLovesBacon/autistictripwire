@@ -64,7 +64,7 @@ services:
     restart: unless-stopped
 
   # Scheduled jobs from crontab-tw.txt: account_update and structures every 3 minutes,
-  # system_activity and wars every hour, the system_activity prune once a day.
+  # system_activity and wars every hour, the system_activity prune and the SDE check once a day.
   cron:
     build: .docker/php-fpm
     environment: *app-env
@@ -90,6 +90,7 @@ services:
           fi
           if [ "$$day" != "$$last_day" ]; then
             php system_activity_prune.cron.php || echo "system_activity_prune failed"
+            php sde.cron.php || echo "sde failed"
             last_day=$$day
           fi
           sleep 180
@@ -150,6 +151,8 @@ services:
   # Applies Tripwire's database updates (db-update.php) as MySQL root on every
   # start, then exits. Some updates alter scheduled events, which needs root.
   # Because this runs first, the web server never needs the root password.
+  # It also hands cache/ and public/js/combine.js (the file, not the folder) to
+  # www-data, so the cron container can refresh the universe data (sde.cron.php).
   migrate:
     build: .docker/php-fpm
     environment:
@@ -157,7 +160,7 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     volumes: *app-volumes
     working_dir: /opt/app
-    command: ["sh", "-c", "php .docker/hosted/migrate.php && chown -R www-data:www-data cache"]
+    command: ["sh", "-c", "php .docker/hosted/migrate.php && chown -R www-data:www-data cache && chown www-data:www-data public/js/combine.js"]
     depends_on:
       db-seed:
         condition: service_completed_successfully

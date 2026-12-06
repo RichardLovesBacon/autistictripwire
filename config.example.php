@@ -12,6 +12,10 @@ define('CDN_DOMAIN', 'your domain');
 // EVE SDE table name
 define('EVE_DUMP', 'eve_dump');
 
+// Rebuild the universe data in public/js/combine.js from EVE's Static Data
+// Export once a day (sde.cron.php). On by default; false keeps the shipped file.
+// define('SDE_AUTO_REFRESH', false);
+
 // Enable Tripwire API?
 define('TRIPWIRE_API', true);
 
