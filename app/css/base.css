@@ -122,6 +122,7 @@ body .drifter { color: var(--data-loot-red); }
 body .supercritical, body .eol-1h { color: var(--data-supercritical); }
 
 .blue-loot, .blue-loot .hisec { color: var(--data-loot-blue); }
+.red-loot, .red-loot .hisec { color: var(--data-loot-red); }
 
 .offline {color: #999; font-style: italic }
 
