@@ -116,6 +116,10 @@ tripwire.sync = function(mode, data, successCallback, alwaysCallback) {
                 chain.draw({"occupied": []});
             }
 
+            if (data.systemIntel && tripwire.chainIntel) {
+                tripwire.chainIntel.sync(data.systemIntel);
+            }
+
 			tripwire.updateReturnStatus();
 
             tripwire.active(data.activity);

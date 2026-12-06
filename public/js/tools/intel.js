@@ -13,6 +13,11 @@ window.tpIntel = (function() {
 		var paste = q("paste");
 		var go = q("go");
 		var auto = q("auto");
+		var deep = q("deep");
+		if (deep) {
+			deep.checked = localStorage.getItem("tripwire.intel.deep") !== "0";
+			deep.addEventListener("change", function() { localStorage.setItem("tripwire.intel.deep", deep.checked ? "1" : "0"); });
+		}
 		var status = q("status");
 		var table = q("table");
 		var tbody = table.querySelector("tbody");
@@ -36,8 +41,9 @@ window.tpIntel = (function() {
 				p.alliance ? zk("alliance", p.alliance.id, p.alliance.name || "?") : null
 			]);
 			var tr = el("tr", { "data-id": p.id }, [
-				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name)]),
+				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name), el("div", { className: "tp-tags" })]),
 				ships, org,
+				el("td", { className: "tp-flywith" }),
 				el("td", { className: "num tp-stat", "data-k": "danger", text: "…" }),
 				el("td", { className: "num tp-stat", "data-k": "kills" }),
 				el("td", { className: "num tp-stat", "data-k": "losses" }),
@@ -74,6 +80,37 @@ window.tpIntel = (function() {
 			if (!s.topShips.length && s.lastActiveMonth) { top.appendChild(el("span", { className: "tp-muted", text: "last kill " + s.lastActiveMonth })); }
 		}
 
+		// Tags (cyno, bait?, blops...) and the corps/alliances most often on
+		// the same kills, from the pilot's recent killmails.
+		function fillProfile(row, prof) {
+			row.profile = prof;
+			var tr = row.tr, p = row.p;
+			var tags = tr.querySelector(".tp-tags");
+			tags.textContent = "";
+			prof.tags.forEach(function(t) {
+				tags.appendChild(el("span", { className: "tp-tag tp-tag-" + t.level, title: t.title + " (" + t.count + " of the last " + (prof.sample.kills + prof.sample.losses) + " mails)", text: t.label }));
+			});
+			var cell = tr.querySelector(".tp-flywith");
+			cell.textContent = "";
+			if (!prof.sample.kills) { cell.appendChild(el("span", { className: "tp-muted", text: "no recent kills" })); return; }
+			var ownCorp = p.corporation && p.corporation.id, ownAlliance = p.alliance && p.alliance.id;
+			// Alliances first; corps only where they add something (no alliance, or not the pilot's own).
+			var list = prof.flyWith.alliances.map(function(a) { return { kind: "alliance", o: a, own: a.id === ownAlliance }; })
+				.concat(prof.flyWith.corporations.filter(function(c) { return c.id !== ownCorp; }).map(function(c) { return { kind: "corporation", o: c, own: false }; }))
+				.filter(function(x) { return x.o.share >= 0.2 || x.own; })
+				.slice(0, 3);
+			if (!list.length) { cell.appendChild(el("span", { className: "tp-muted", text: "mixed / solo" })); }
+			list.forEach(function(x) {
+				var other = !x.own && !(x.kind === "corporation" && x.o.id === ownCorp);
+				cell.appendChild(el("div", { className: "tp-org" + (other ? " tp-other" : ""), title: x.o.kills + " of " + prof.sample.kills + " recent kills" + (other ? ": not the pilot's current " + (x.kind === "alliance" ? "alliance" : "corp") + ", possible alt or friends" : "") }, [
+					img(x.kind === "alliance" ? "alliances" : "corporations", x.o.id, 32, ""),
+					zk(x.kind, x.o.id, x.o.name || "?"),
+					el("span", { className: "tp-muted", text: " " + Math.round(x.o.share * 100) + "%" })
+				]));
+			});
+			if (prof.avgFleet) { cell.title = "Average " + prof.avgFleet + " attackers on their kills"; }
+		}
+
 		function sortValue(row, k) {
 			var s = row.stats;
 			if (k === "name") { return row.p.name.toLowerCase(); }
@@ -97,10 +134,37 @@ window.tpIntel = (function() {
 			});
 		});
 
+		// Hand results to the chain map (chain-intel.js) when the page has one.
+		function publish(ctx) {
+			var hooks = window.tpIntelHooks;
+			if (!ctx || !hooks || !hooks.result) { return; }
+			hooks.result(ctx, rows.map(function(r) {
+				return { id: r.p.id, name: r.p.name, ships: r.p.ships, corporation: r.p.corporation, alliance: r.p.alliance, stats: r.stats, profile: r.profile || null };
+			}));
+		}
+
+		// Rows from pilots with known stats/profile, no requests.
+		function showRows(pilots) {
+			run++;
+			tbody.textContent = "";
+			rows = pilots.map(function(p) {
+				var r = { p: p, tr: pilotRow(p), stats: null };
+				tbody.appendChild(r.tr);
+				if (p.stats) { fillStats(r, p.stats); }
+				if (p.profile) { fillProfile(r, p.profile); }
+				return r;
+			});
+			table.classList.toggle("hidden", !rows.length);
+			resort();
+		}
+
 		function lookUp() {
 			var text = paste.value.trim();
 			if (!text) { return; }
 			var mine = ++run;
+			var pin = window.tpIntelHooks && window.tpIntelHooks.start ? window.tpIntelHooks.start() : null;
+			var ctx = pin && pin.context ? Object.assign({ at: Date.now() }, pin.context) : null;
+			var pinNote = pin && pin.note ? " " + pin.note : "";
 			status.textContent = "Resolving names…";
 			go.disabled = true;
 			T.json("intel_api.php?action=resolve", { text: text }).then(function(data) {
@@ -109,6 +173,7 @@ window.tpIntel = (function() {
 				rows = data.pilots.map(function(p) { var r = { p: p, tr: pilotRow(p), stats: null }; tbody.appendChild(r.tr); return r; });
 				table.classList.toggle("hidden", !rows.length);
 				if (!rows.length) { status.textContent = "No pilot names found in that paste."; return; }
+				publish(ctx);
 				var note = data.pilots.length >= data.max ? " (first " + data.max + " only)" : "";
 				var done = 0;
 				status.textContent = rows.length + " pilots" + note + ". Loading zKillboard…";
@@ -130,7 +195,27 @@ window.tpIntel = (function() {
 						});
 					});
 				}, Promise.resolve()).then(function() {
-					if (mine === run) { status.textContent = rows.length + " pilots" + note + "."; resort(); }
+					if (mine !== run) { return; }
+					resort();
+					publish(ctx);
+					if (deep && !deep.checked) { status.textContent = rows.length + " pilots" + note + "." + pinNote; return; }
+					// Second pass, slower: tags and who they fly with.
+					var deepDone = 0;
+					return rows.filter(function(r) { return r.stats && r.stats.known; }).reduce(function(chain, r, i, list) {
+						return chain.then(function() {
+							if (mine !== run) { return; }
+							status.textContent = rows.length + " pilots" + note + ". Reading killmails " + (deepDone + 1) + "/" + list.length;
+							return T.json("intel_api.php?action=deep&id=" + r.p.id).then(function(d) { fillProfile(r, d.profile); }, function(err) {
+								var c = r.tr.querySelector(".tp-flywith");
+								c.textContent = "";
+								c.appendChild(el("span", { className: "tp-muted", title: err.message, text: "error" }));
+							}).then(function() { deepDone++; });
+						});
+					}, Promise.resolve()).then(function() {
+						if (mine !== run) { return; }
+						publish(ctx);
+						status.textContent = rows.length + " pilots" + note + "." + pinNote;
+					});
 				});
 			}).catch(function(err) {
 				if (mine === run) { status.textContent = err.message; }
@@ -139,9 +224,26 @@ window.tpIntel = (function() {
 
 		go.addEventListener("click", lookUp);
 		T.onPaste(paste, auto, lookUp);
+
+		instances.push({
+			root: root,
+			// Show intel saved earlier (from a chain map badge).
+			show: function(entry) {
+				showRows(entry.pilots || []);
+				var mins = Math.max(0, Math.round((Date.now() - entry.at) / 60000));
+				status.textContent = (entry.pilots || []).length + " pilots in " + (entry.systemName || "?") + ", pasted " + (mins < 1 ? "just now" : mins + "m ago") + (entry.scout ? " by " + entry.scout : "") + ".";
+				root.scrollIntoView && root.scrollIntoView({ block: "nearest" });
+			}
+		});
+	}
+
+	var instances = [];
+	function show(entry) {
+		var target = instances.filter(function(i) { return document.body.contains(i.root); })[0];
+		if (target) { target.show(entry); }
 	}
 
 	function mountAll() { document.querySelectorAll("[data-tp-intel]").forEach(mount); }
 	if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", mountAll); } else { mountAll(); }
-	return { mount: mount };
+	return { mount: mount, show: show };
 })();

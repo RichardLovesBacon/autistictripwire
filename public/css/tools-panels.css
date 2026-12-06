@@ -45,3 +45,10 @@
 .gridWidget .tp-table td.tp-bad { color: var(--data-danger); }
 .gridWidget .tp-table td.tp-muted, .gridWidget .tp-table td .tp-muted { color: var(--n-550); }
 .gridWidget .tp-table td a { font-weight: normal; }
+.gridWidget .tp-tags { display: block; white-space: normal; margin-left: 24px; }
+.gridWidget .tp-tag { display: inline-block; padding: 0 4px; margin: 1px 2px 0 0; border-radius: 2px; font-size: 10px; line-height: 14px; border: 1px solid currentColor; white-space: nowrap; }
+.gridWidget .tp-tag-bad { color: var(--data-danger); }
+.gridWidget .tp-tag-warn { color: var(--data-warn); }
+.gridWidget .tp-tag-info { color: var(--data-info, var(--n-700)); }
+.gridWidget .tp-org { white-space: nowrap; }
+.gridWidget .tp-org.tp-other a { color: var(--data-warn); }

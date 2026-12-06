@@ -78,6 +78,19 @@ $db_update_diffs = [
 		['name' => 'signature scan group', 'diff' => "alter table signatures add column scan_group enum('anomaly', 'signature') after type"],
 		['name' => 'tracking online', 'diff' => 'alter table tracking add column online int not null default 0 after characterName'],
 		['name' => 'tracking - allow structure ids', 'diff' => 'alter table tracking modify column stationID bigint null'],
+		// Intel pasted by a mask's scouts, pinned to the scout's system (intel_api.php action=pin).
+		// Rows older than two hours are ignored and cleared on the next pin.
+		['name' => 'system intel', 'diff' => 'CREATE TABLE if not exists `system_intel` (
+			`maskID` decimal(12,1) NOT NULL,
+			`systemID` int NOT NULL,
+			`scoutName` varchar(100) NULL,
+			`createdByID` int NULL,
+			`createdByName` varchar(100) NULL,
+			`data` mediumtext NOT NULL,
+			`time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (`maskID`, `systemID`),
+			KEY `time` (`time`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time

@@ -52,4 +52,93 @@ if ($action === 'stats') {
 	tp_json_out(array('id' => $id, 'stats' => tp_intel_summarise_stats($r['json']), 'cached' => $r['cached']));
 }
 
+if ($action === 'deep') {
+	// Tags and "flies with": the pilot's newest kills and losses from
+	// zKillboard (two throttled, hour-cached calls), full killmails from ESI
+	// (cached for a year: they never change), item and hull names from ESI.
+	$id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+	if ($id <= 0) tp_json_out(array('error' => 'Bad character ID'), 400);
+	$k = tp_zkill('/kills/characterID/' . $id . '/', 3600);
+	$l = tp_zkill('/losses/characterID/' . $id . '/', 3600);
+	if ($k['json'] === null && $k['status'] !== 200) tp_json_out(array('error' => 'zKillboard: ' . $k['error']), $k['status'] === 429 ? 429 : 502);
+	$killZkb = tp_intel_newest($k['json'], TP_INTEL_DEEP_KILLS);
+	$lossZkb = tp_intel_newest($l['json'], TP_INTEL_DEEP_LOSSES);
+	$refs = array();
+	foreach ($killZkb + $lossZkb as $kmID => $z) $refs[] = array($kmID, $z['hash']);
+	$mails = tp_esi_killmails($refs);
+	$kills = array_intersect_key($mails, $killZkb);
+	$losses = array_intersect_key($mails, $lossZkb);
+
+	$itemIDs = array();
+	$shipIDs = array();
+	foreach ($losses as $km) {
+		if (isset($km['victim']['ship_type_id'])) $shipIDs[] = $km['victim']['ship_type_id'];
+		foreach (isset($km['victim']['items']) ? $km['victim']['items'] : array() as $it) if (isset($it['item_type_id'])) $itemIDs[] = $it['item_type_id'];
+	}
+	foreach ($kills as $km) {
+		foreach (isset($km['attackers']) ? $km['attackers'] : array() as $a) {
+			if (!isset($a['character_id']) || (int) $a['character_id'] !== $id) continue;
+			if (isset($a['ship_type_id'])) $shipIDs[] = $a['ship_type_id'];
+			if (isset($a['weapon_type_id'])) $itemIDs[] = $a['weapon_type_id'];
+		}
+	}
+	$names = tp_esi_names($itemIDs);
+	$groups = tp_esi_type_groups($shipIDs);
+	$profile = tp_intel_profile($id, $kills, $losses, $killZkb + $lossZkb, $names, $groups);
+
+	$orgIDs = array();
+	foreach ($profile['flyWith'] as $list) foreach ($list as $o) $orgIDs[] = $o['id'];
+	$orgNames = tp_esi_names($orgIDs);
+	foreach ($profile['flyWith'] as &$list) {
+		foreach ($list as &$o) $o['name'] = isset($orgNames[$o['id']]) ? $orgNames[$o['id']] : '';
+		unset($o);
+	}
+	unset($list);
+	tp_json_out(array('id' => $id, 'profile' => $profile));
+}
+
+// Shared intel map: a scout's paste, pinned to a system for the whole mask.
+if ($action === 'pin' || $action === 'system') {
+	require_once('../db.php');
+	$maskID = isset($_SESSION['mask']) ? $_SESSION['mask'] : null;
+	if ($maskID === null) tp_json_out(array('error' => 'No mask'), 400);
+
+	if ($action === 'pin') {
+		$raw = json_decode((string) file_get_contents('php://input'), true);
+		$systemID = isset($raw['systemID']) ? (int) $raw['systemID'] : 0;
+		if ($systemID <= 0) tp_json_out(array('error' => 'Bad system'), 400);
+		$pilots = tp_intel_clean_pin(isset($raw['pilots']) ? $raw['pilots'] : array());
+		$data = json_encode($pilots);
+		if (strlen($data) > 1000000) tp_json_out(array('error' => 'Too much intel'), 413);
+		$scout = isset($raw['scout']) && is_string($raw['scout']) ? mb_substr($raw['scout'], 0, 100) : null;
+
+		$mysql->prepare('DELETE FROM system_intel WHERE maskID = :maskID AND time < NOW() - INTERVAL ' . TP_INTEL_PIN_MAX_AGE . ' SECOND')->execute(array(':maskID' => $maskID));
+		if (!$pilots) {
+			$stmt = $mysql->prepare('DELETE FROM system_intel WHERE maskID = :maskID AND systemID = :systemID');
+			$stmt->execute(array(':maskID' => $maskID, ':systemID' => $systemID));
+			tp_json_out(array('result' => true, 'cleared' => true));
+		}
+		$stmt = $mysql->prepare('INSERT INTO system_intel (maskID, systemID, scoutName, createdByID, createdByName, data, time)
+			VALUES (:maskID, :systemID, :scout, :byID, :byName, :data, NOW())
+			ON DUPLICATE KEY UPDATE scoutName = VALUES(scoutName), createdByID = VALUES(createdByID), createdByName = VALUES(createdByName), data = VALUES(data), time = NOW()');
+		$ok = $stmt->execute(array(
+			':maskID' => $maskID, ':systemID' => $systemID, ':scout' => $scout,
+			':byID' => isset($_SESSION['characterID']) ? (int) $_SESSION['characterID'] : null,
+			':byName' => isset($_SESSION['characterName']) ? $_SESSION['characterName'] : null,
+			':data' => $data,
+		));
+		tp_json_out(array('result' => (bool) $ok));
+	}
+
+	$systemID = isset($_GET['systemID']) ? (int) $_GET['systemID'] : 0;
+	$stmt = $mysql->prepare('SELECT systemID, scoutName, createdByName, data, UNIX_TIMESTAMP(time) AS t, UNIX_TIMESTAMP() AS now FROM system_intel WHERE maskID = :maskID AND systemID = :systemID AND time > NOW() - INTERVAL ' . TP_INTEL_PIN_MAX_AGE . ' SECOND');
+	$stmt->execute(array(':maskID' => $maskID, ':systemID' => $systemID));
+	$row = $stmt->fetch(PDO::FETCH_ASSOC);
+	if (!$row) tp_json_out(array('error' => 'No intel for that system'), 404);
+	tp_json_out(array(
+		'systemID' => (int) $row['systemID'], 'scout' => $row['scoutName'], 'by' => $row['createdByName'],
+		'time' => (int) $row['t'], 'now' => (int) $row['now'], 'pilots' => json_decode($row['data'], true) ?: array(),
+	));
+}
+
 tp_json_out(array('error' => 'Unknown action'), 400);
