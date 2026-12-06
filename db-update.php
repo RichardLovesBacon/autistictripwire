@@ -175,6 +175,30 @@ $db_update_diffs = [
 			`lastKillAt` int NOT NULL DEFAULT 0,
 			PRIMARY KEY (`id`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// Fleets bossed by a character on the mask (fleet.inc.php, fleet_api.php):
+		// the latest roster read from ESI, shown to everyone on the mask while fresh.
+		['name' => 'fleet snapshots', 'diff' => 'CREATE TABLE if not exists `fleet_snapshots` (
+			`fleetID` bigint NOT NULL,
+			`maskID` decimal(12,1) NOT NULL,
+			`bossID` int NOT NULL,
+			`userID` int NOT NULL,
+			`data` mediumtext NOT NULL,
+			`updatedAt` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`fleetID`),
+			KEY `maskID` (`maskID`),
+			KEY `bossID` (`bossID`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// Fleet templates: wings, squads and who goes in which slot, shared with a mask.
+		['name' => 'fleet templates', 'diff' => 'CREATE TABLE if not exists `fleet_templates` (
+			`id` int NOT NULL AUTO_INCREMENT,
+			`maskID` decimal(12,1) NOT NULL,
+			`name` varchar(60) NOT NULL,
+			`data` mediumtext NOT NULL,
+			`updatedByName` varchar(100) NULL,
+			`updatedAt` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`id`),
+			KEY `maskID` (`maskID`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time

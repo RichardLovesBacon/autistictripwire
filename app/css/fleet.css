@@ -1,0 +1,61 @@
+/* Fleet panel and fleet badges on the chain map (app/js/fleet.js). */
+#fleetWidget .content { overflow: auto; }
+#fleetWidget h4 { margin: 8px 0 2px; font-size: 12px; font-weight: bold; color: var(--n-800); }
+#fleetWidget h4 a { font-weight: normal; font-size: 10px; margin-left: 4px; }
+#fleetWidget .fleet-chars { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px; }
+#fleetWidget .fleet-head { margin: 6px 0 2px; }
+#fleetWidget .fleet-head a, #fleetWidget .fleet-template-list a { font-size: 10px; }
+#fleetWidget .fleet-roster .fleet-group td { font-weight: bold; color: var(--n-800); background: var(--n-100); }
+#fleetWidget .fleet-roster .fleet-subgroup td { color: var(--n-700); padding-left: 12px; }
+#fleetWidget .fleet-indent-1 { padding-left: 12px !important; }
+#fleetWidget .fleet-indent-2 { padding-left: 22px !important; }
+#fleetWidget .fleet-template-list button { padding: 0 8px; }
+#fleetWidget .fleet-result ul { margin: 2px 0 6px; padding-left: 14px; list-style: none; }
+#fleetWidget .fleet-result li { margin: 1px 0; }
+
+/* Template editor */
+#fleetWidget .fleet-editor { border-top: 1px solid var(--n-300); margin-top: 8px; padding-top: 2px; }
+#fleetWidget .fleet-editor input[type=text] {
+	background: var(--n-050); color: var(--n-800); border: 1px solid var(--n-300); font: inherit; padding: 1px 4px;
+}
+#fleetWidget .fleet-t-name { width: 14em; }
+#fleetWidget .fleet-w-name, #fleetWidget .fleet-s-name { width: 7em; }
+#fleetWidget .fleet-w-name { font-weight: bold; }
+#fleetWidget .fleet-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 3px 0; }
+#fleetWidget .fleet-label { color: var(--n-600); font-size: 10px; }
+#fleetWidget .fleet-wing { border-left: 2px solid var(--n-300); padding-left: 6px; margin: 6px 0; }
+#fleetWidget .fleet-squad { border-left: 2px solid var(--n-200); padding-left: 6px; margin: 4px 0 4px 8px; }
+#fleetWidget .fleet-add { width: 12em; margin: 2px 0; }
+#fleetWidget .fleet-add-squad { display: inline-block; margin-left: 8px; font-size: 10px; }
+#fleetWidget .fleet-add-wing { font-size: 10px; }
+#fleetWidget .fleet-remove-wing, #fleetWidget .fleet-remove-squad { color: var(--n-550); text-decoration: none; }
+#fleetWidget .fleet-remove-wing:hover, #fleetWidget .fleet-remove-squad:hover { color: var(--data-danger); }
+#fleetWidget .fleet-slot { list-style: none; margin: 0; padding: 2px; display: flex; flex-wrap: wrap; gap: 3px; min-height: 18px; border: 1px dashed var(--n-300); border-radius: 3px; }
+#fleetWidget .fleet-one { min-width: 9em; }
+#fleetWidget .fleet-members { min-height: 22px; }
+#fleetWidget .fleet-pool { margin-top: 8px; }
+#fleetWidget .fleet-pool-list { margin-top: 2px; border-style: dotted; }
+#fleetWidget .fleet-chip {
+	display: inline-block; padding: 0 5px; line-height: 16px; border-radius: 8px; cursor: move;
+	background: var(--n-200); color: var(--n-880); border: 1px solid var(--n-400); white-space: nowrap;
+}
+#fleetWidget .fleet-chip-x { color: var(--n-600); text-decoration: none; margin-left: 2px; }
+#fleetWidget .fleet-chip-x:hover { color: var(--data-danger); }
+#fleetWidget .fleet-chip-placeholder { background: none; border-style: dashed; min-width: 4em; }
+
+/* Fleet members on the chain map */
+#chainMap .node-fleet {
+	display: inline-block;
+	min-width: 14px;
+	padding: 0 3px;
+	margin-right: 3px;
+	border-radius: 3px;
+	font-size: 10px;
+	line-height: 14px;
+	font-weight: bold;
+	text-align: center;
+	color: #fff;
+	background: var(--data-info);
+	cursor: default;
+}
+#chainMap .node-fleet::before { content: "\2691\00a0"; font-weight: normal; }

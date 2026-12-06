@@ -277,6 +277,10 @@ if ($mode == 'login') {
 			if (defined('ENABLE_STRUCTURE_SCOPES') && ENABLE_STRUCTURE_SCOPES) {
 				$scopes .= ' esi-corporations.read_structures.v1 esi-characters.read_notifications.v1';
 			}
+			// Fleet panel (fleet.inc.php): the boss's character reads the fleet and builds it from templates.
+			if (defined('ENABLE_FLEET_SCOPES') && ENABLE_FLEET_SCOPES) {
+				$scopes .= ' esi-fleets.read_fleet.v1 esi-fleets.write_fleet.v1';
+			}
 			$esi->login($scopes, 'evessoesi');
 		}
 	}
