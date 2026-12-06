@@ -1,9 +1,28 @@
 const automapState = {
-	pendingDecision: false
+	pendingDecision: false,
+	recentJumps: {}	// "from-to" => time, so several tracked characters taking the same hole only map it once
 };
 
-tripwire.autoMapper = function(from, to) {
-	console.log('Automapper: Jump from ' + from + ' to ' + to);
+/** Has this jump (either direction) been automapped in the last `windowMs`? Records it if not. */
+function automapSeenRecently(from, to, now, windowMs) {
+	now = now || Date.now();
+	windowMs = windowMs || 60000;
+	for (const key in automapState.recentJumps) {
+		if (now - automapState.recentJumps[key] > windowMs) { delete automapState.recentJumps[key]; }
+	}
+	const key = Math.min(from, to) + '-' + Math.max(from, to);
+	if (automapState.recentJumps[key]) { return true; }
+	automapState.recentJumps[key] = now;
+	return false;
+}
+
+/**
+ * @param character optional: the tracked character who jumped. Defaults to the
+ *   primary tracked character (tripwire.client.EVE).
+ */
+tripwire.autoMapper = function(from, to, character) {
+	const pilot = character || tripwire.client.EVE;
+	console.log('Automapper: Jump from ' + from + ' to ' + to + (pilot && pilot.characterName ? ' by ' + pilot.characterName : ''));
 	
     var pods = [33328, 670];
     var undo = [];
@@ -40,13 +59,13 @@ tripwire.autoMapper = function(from, to) {
 	}
 
     // Is pilot in a station?
-    if (tripwire.client.EVE && tripwire.client.EVE.stationID) {
+    if (pilot && pilot.stationID) {
 		console.log('Automapper: Not recording because you are in a station');
         return false;
 	}
 	
     // Is pilot in a pod?
-    if (tripwire.client.EVE && tripwire.client.EVE.shipTypeID && $.inArray(parseInt(tripwire.client.EVE.shipTypeID), pods) >= 0) {
+    if (pilot && pilot.shipTypeID && $.inArray(parseInt(pilot.shipTypeID), pods) >= 0) {
     	console.log('Automapper: Not recording because you are in a pod');
 		return false;
 	}
@@ -77,7 +96,13 @@ tripwire.autoMapper = function(from, to) {
 		return false;
 	}	 
 
-    var payload = {"signatures": {"add": [], "update": []}, "automap": { "character": tripwire.client.EVE.characterID } };
+	// Another tracked character already mapped this jump a moment ago
+	if (automapSeenRecently(from, to)) {
+		console.info('Automapper: Not recording because this jump was just mapped for another tracked character');
+		return false;
+	}
+
+    var payload = {"signatures": {"add": [], "update": []}, "automap": { "character": pilot.characterID } };
 
     var wormholes = wormholesForJump(from, to, tripwire.client.wormholes, tripwire.client.signatures);
 	

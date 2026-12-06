@@ -14,14 +14,64 @@ const tracking = {
 		$("#tracking").append($clone);
 		Tooltips.attach($clone.find(".avatar [data-tooltip]"));
 		
-		const charOptions = options.tracking.characterOptions[character.characterID] || tracking.defaultCharacterOptions;
+		const charOptions = tracking.characterOptions(character.characterID);
 		if(charOptions.show) { $clone.find('.show').addClass('active'); }
 		if(charOptions.showShip) { $clone.find('.show-ship').addClass('active'); }
+		if(charOptions.group) { $clone.find('.group').addClass('active'); $clone.addClass('grouped'); }
 		
 		return $clone;
 	},
-	defaultCharacterOptions: { show: true, showShip: true }
-	
+	defaultCharacterOptions: { show: true, showShip: true, group: true },
+
+	/** A character's options with defaults filled in (older saved options have no `group` key) */
+	characterOptions: function(characterID) {
+		return Object.assign({}, tracking.defaultCharacterOptions, options.tracking.characterOptions[characterID] || {});
+	},
+
+	/** Is this character in the tracked group (group navigation + automapping)? */
+	isGrouped: function(characterID) {
+		return tracking.characterOptions(characterID).group !== false;
+	},
+
+	/** The linked characters that are in the tracked group */
+	groupCharacters: function() {
+		const result = [];
+		for (const characterID in tripwire.esi.characters) {
+			if (tracking.isGrouped(characterID)) { result.push(tripwire.esi.characters[characterID]); }
+		}
+		return result;
+	},
+
+	/** Set destination (clear = true) or add a waypoint (clear = false) for every tracked character */
+	groupNavigate: function(systemID, clear) {
+		const characters = tracking.groupCharacters();
+		const systemName = tripwire.systems[systemID] ? tripwire.systems[systemID].name : systemID;
+		const action = clear ? 'Destination set to ' : 'Waypoint to ';
+		if (!characters.length) {
+			Notify.trigger('No tracked characters. Turn on the tracked toggle on a character first.', 'yellow', 5000);
+			return;
+		}
+
+		const requests = characters.map(function(character) {
+			const done = $.Deferred();
+			tripwire.esi.setDestination(systemID, character.characterID, clear)
+				.done(function() { done.resolve({character: character, ok: true}); })
+				.fail(function(xhr) { done.resolve({character: character, ok: false, status: xhr && xhr.status}); });
+			return done.promise();
+		});
+
+		$.when.apply($, requests).done(function() {
+			const results = Array.prototype.slice.call(arguments);
+			const ok = results.filter(function(r) { return r.ok; }).map(function(r) { return r.character.characterName; });
+			const failed = results.filter(function(r) { return !r.ok; }).map(function(r) { return r.character.characterName + (r.status ? ' (' + r.status + ')' : ''); });
+			if (ok.length) {
+				Notify.trigger(action + systemName + (clear ? '' : ' added') + ' for ' + ok.join(', '), 'green', 5000);
+			}
+			if (failed.length) {
+				Notify.trigger(action + systemName + ' failed for ' + failed.join(', ') + '. Are they logged in? If it keeps failing, re-add the character.', 'red', 10000);
+			}
+		});
+	}
 };
 
 $("#track").on("click", ".tracking-clone", function() {
@@ -58,10 +108,13 @@ $("#track").on("click", ".tracking-clone i.interactable", function(e) {
 	}
 	e.stopPropagation();
 	
-	if(!options.tracking.characterOptions[characterID]) { options.tracking.characterOptions[characterID] = tracking.defaultCharacterOptions; }
-	
+	// copy, so characters don't share (and overwrite) one options object
+	options.tracking.characterOptions[characterID] = tracking.characterOptions(characterID);
 	options.tracking.characterOptions[characterID][elem.dataset.property] = !wasActive;
-	tripwire.esi.updateTracking(tripwire.esi.characters[characterID]);
+	if (elem.dataset.property === 'group') { $(container).toggleClass('grouped', !wasActive); }
+	options.save();
+	set_tracking_text();
+	if (tripwire.esi.characters[characterID]) { tripwire.esi.updateTracking(tripwire.esi.characters[characterID]); }
 });
 
 $("#login").on("click", "#removeESI", function() {
@@ -90,7 +143,8 @@ function set_tracking_text() {
 	document.getElementById('user-avatar').src = 'https://images.evetech.net/characters/' + characterID + '/portrait?size=128';
 
 	if(character) {
-		document.getElementById('user-track-name').textContent = character.characterName;
+		const others = tracking.groupCharacters().filter(function(c) { return c.characterID != character.characterID; }).length;
+		document.getElementById('user-track-name').textContent = character.characterName + (others ? ' +' + others : '');
 		document.getElementById('user-track').style.display = '';
 		document.getElementById('user-no-track').style.display = 'none';
 	} else {

@@ -56,6 +56,13 @@
     opacity: 1;
 }
 
+/* In the tracked group but not the primary character */
+.tracking-clone.grouped:not(.active) {
+	border-style: dashed;
+	border-color: var(--active-border-orange);
+	opacity: .8;
+}
+
 .button-bar { 
 	border-top: 1px solid var(--separator);
 	text-align: right;
