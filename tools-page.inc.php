@@ -21,7 +21,7 @@ function tp_page_open($title, $active) {
 	echo '<title>' . $h($title . ' · ' . $app) . '</title>';
 	echo '<link rel="shortcut icon" href="images/favicon.png" />';
 	echo '<script>var t = localStorage.getItem("tripwire.theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);</script>';
-	echo '<link rel="stylesheet" href="css/tools.css?v=' . $h($v) . '">';
+	echo '<link rel="stylesheet" href="css/tools.css?v=' . $h(function_exists('asset_v') ? asset_v('css/tools.css') : $v) . '">';
 	echo '</head><body><header class="tp-bar"><span class="tp-app">' . $h($app) . '</span><nav>';
 	foreach ($tabs as $key => $t) {
 		echo '<a href="' . $t[0] . '"' . ($key === $active ? ' class="active" aria-current="page"' : '') . '>' . $h($t[1]) . '</a>';
@@ -33,7 +33,7 @@ function tp_page_close(array $scripts) {
 	$v = defined('VERSION') ? VERSION : '';
 	echo '</main>';
 	foreach ($scripts as $s) {
-		echo '<script src="' . htmlspecialchars($s, ENT_QUOTES, 'UTF-8') . '?v=' . htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8') . '"></script>';
+		echo '<script src="' . htmlspecialchars($s, ENT_QUOTES, 'UTF-8') . '?v=' . htmlspecialchars((string) (function_exists('asset_v') ? asset_v($s) : $v), ENT_QUOTES, 'UTF-8') . '"></script>';
 	}
 	echo '</body></html>';
 }
