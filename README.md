@@ -88,6 +88,22 @@ To turn it on:
 2. Set `ENABLE_STRUCTURE_SCOPES` to true: `ENABLE_STRUCTURE_SCOPES=true` in `.env` for Docker, or `define('ENABLE_STRUCTURE_SCOPES', true);` in `config.php`. A `config.php` created by an earlier Docker start doesn't have the line: add it by hand, or delete `config.php` and run `docker compose -f docker-compose.local.yml restart php-fpm cron` so it is recreated from `.env`. Until that restart every page is a 500, because `config.php` is missing.
 3. Reload Tripwire once (creates the tables), then remove and re-add the characters you want read, so their tokens carry the new scopes.
 
+### Route planner
+
+The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger:
+
+- **ESI kills**: ship and pod kills per system in the last hour, for the whole map in one call (cached 10 minutes).
+- **zKillboard**: after planning, the hottest systems on the route (up to 12) are read on zKillboard for the shape of a camp: kills on a stargate, smartbombs, interdictors/HICs on a gate, or CONCORD on the mail (a highsec gank). The route is then planned again round what was found.
+- **Scout intel**: systems with danger/caution intel badges on the chain map.
+- The avoid list from Options (when on) and Zarzakh, as the chain map's own routing does.
+
+**Ship** leaves out holes too small for the hull (Gates only uses no holes at all). EOL, under-1-hour, destab and crit holes cost a little extra. **Mode** is how much a detour is worth to stay out of trouble: Fastest ignores danger, Balanced weighs it, Safest goes a long way round. **Space** can prefer or insist on highsec.
+
+- **Plan**: from your active character's location (or the From box) to the To box.
+- **Sell**: paste your cargo hold once (Ctrl+A, Ctrl+C in the hold, Ctrl+V in the box, it is kept for next time). Blue loot goes to the nearest Sleeper buyer, red loot to the nearest CONCORD/DED/SCC buyer, and everything else to the hub that pays most on buy orders (Fuzzwork data, as in Price check). A hub within 3% of the best that is quicker to reach wins. Mixed cargo becomes one route with the stops in the quickest order, the hub last.
+- **Resupply**: the quickest safe route to Jita 4-4, Amarr, or whichever of the two is better.
+- **Set waypoints**: sends the route to the characters ticked in the list under the route (tracked characters are ticked to start with; ticks are remembered). Every k-space system on the route becomes a waypoint, so the autopilot can't pick its own path, and a hub route ends at the station. Wormhole hops are listed as "Take ABC-123 in X to Y".
+
 ### Setup guide for Docker  
 
 - Install Docker for your environment: https://www.docker.com/

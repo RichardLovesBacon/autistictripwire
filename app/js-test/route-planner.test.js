@@ -1,0 +1,164 @@
+const assert = require('assert');
+const { include } = require('./helpers/helpers');
+include('public/js/combine');
+include('app/js/systemAnalysis');
+include('app/js/guidance_profiles');
+include('app/js/route-planner');
+
+const rp = routePlanner;
+const id = (name) => { const r = rp.findSystem(name); if (!r) { throw new Error('no system ' + name); } return r; };
+const names = (path) => path.map((s) => appData.systems[s].name);
+const gates = () => rp.gateGraph(appData.map.shortest);
+const quiet = () => ({ score: 0, reasons: [], level: 'none' });
+const base = (o) => Object.assign({ ship: 'cruiser', safety: 'balanced', security: 'any', danger: quiet }, o || {});
+
+// A hole from Jita straight to a J-space system, and on from there to Amarr.
+const J = 31000100;  // a C-class wormhole system
+function holes(extra) {
+	return [
+		Object.assign({ from: id('Jita'), to: J, sig: 'ABC-123', type: 'B274', jump: 375e6, life: 'stable', mass: 'stable', source: 'chain' }, extra),
+		Object.assign({ from: J, to: id('Amarr'), sig: 'DEF-456', type: 'K162', jump: 375e6, life: 'stable', mass: 'stable', source: 'chain' }, extra),
+	];
+}
+
+describe('Route planner', () => {
+	it('finds systems by name, exact or a unique prefix', () => {
+		assert.strictEqual(rp.findSystem('jita'), 30000142);
+		assert.strictEqual(rp.findSystem(' Amarr '), 30002187);
+		assert.strictEqual(rp.findSystem('Ueda'), 30002768);
+		assert.strictEqual(rp.findSystem('A'), null);
+		assert.strictEqual(rp.findSystem('Nowhere-at-all'), null);
+	});
+
+	it('bands security, with Pochven and Zarzakh as null', () => {
+		assert.strictEqual(rp.securityBand(id('Jita')), 'high');
+		assert.strictEqual(rp.securityBand(id('Turnur')), 'low');
+		assert.strictEqual(rp.securityBand(id('Niarja')), 'null');
+		assert.strictEqual(rp.securityBand(id('Zarzakh')), 'null');
+		assert.strictEqual(rp.securityBand(31000005), 'wormhole');
+	});
+
+	it('routes by gate alone', () => {
+		const r = rp.cheapest(rp.buildGraph(gates(), []), id('Jita'), [id('Perimeter')], base());
+		assert.deepStrictEqual(names(r.path), ['Jita', 'Perimeter']);
+		assert.deepStrictEqual(r.edges, [null]);
+	});
+
+	it('uses chain wormholes as shortcuts', () => {
+		const r = rp.cheapest(rp.buildGraph(gates(), holes()), id('Jita'), [id('Amarr')], base());
+		assert.deepStrictEqual(r.path, [id('Jita'), J, id('Amarr')]);
+		assert.strictEqual(r.edges[0].sig, 'ABC-123');
+	});
+
+	it('leaves out holes the ship is too big for, and all holes for gates only', () => {
+		const g = rp.buildGraph(gates(), holes({ jump: 62e6 }));
+		assert.strictEqual(rp.cheapest(g, id('Jita'), [id('Amarr')], base({ ship: 'battleship' })).path.length > 3, true);
+		assert.deepStrictEqual(rp.cheapest(g, id('Jita'), [id('Amarr')], base({ ship: 'cruiser' })).path.length, 3);
+		assert.strictEqual(rp.cheapest(rp.buildGraph(gates(), holes()), id('Jita'), [id('Amarr')], base({ ship: 'gates' })).path.length > 3, true);
+	});
+
+	it('charges extra for EOL and crit holes', () => {
+		const ok = rp.jumpCost(id('Jita'), J, holes()[0], base());
+		const eol = rp.jumpCost(id('Jita'), J, holes({ life: 'critical' })[0], base());
+		const crit = rp.jumpCost(id('Jita'), J, holes({ mass: 'critical' })[0], base());
+		assert.ok(eol > ok && crit > eol);
+	});
+
+	it('steers round a dangerous system when there is another way', () => {
+		const g = rp.buildGraph(gates(), []);
+		const plain = rp.cheapest(g, id('Jita'), [id('Urlen')], base());
+		assert.deepStrictEqual(names(plain.path), ['Jita', 'Perimeter', 'Urlen']);
+		const data = { scan: { [id('Perimeter')]: { verdict: 'gatecamp', score: 8, label: 'Gate camp' } } };
+		const safe = rp.cheapest(g, id('Jita'), [id('Urlen')], base({ safety: 'safest', danger: (s) => rp.danger(s, data) }));
+		assert.ok(safe.path.indexOf(id('Perimeter')) < 0, 'went round Perimeter: ' + names(safe.path).join(' '));
+		const fast = rp.cheapest(g, id('Jita'), [id('Urlen')], base({ safety: 'fastest', danger: (s) => rp.danger(s, data) }));
+		assert.deepStrictEqual(names(fast.path), ['Jita', 'Perimeter', 'Urlen']);
+	});
+
+	it('scores danger from ESI kills, zKillboard and scout intel', () => {
+		const s = id('Uedama');
+		assert.strictEqual(rp.danger(s, {}).level, 'none');
+		const esi = rp.danger(s, { activity: { [s]: [2, 0] } });
+		assert.strictEqual(esi.score, 1.2);
+		assert.strictEqual(esi.level, 'low');
+		const camp = rp.danger(s, { activity: { [s]: [4, 2] }, scan: { [s]: { verdict: 'gatecamp', score: 8, label: 'Gate camp: 4 kills' } } });
+		assert.strictEqual(camp.level, 'high');
+		assert.strictEqual(camp.reasons.length, 2);
+		// zKillboard saw nothing recent: the ESI hour counts half
+		assert.strictEqual(rp.danger(s, { activity: { [s]: [2, 0] }, scan: { [s]: { verdict: 'quiet', score: 0 } } }).score, 0.6);
+		assert.strictEqual(rp.danger(s, { intel: { [s]: 'danger' } }).score, 8);
+	});
+
+	it('keeps to highsec when asked', () => {
+		const g = rp.buildGraph(gates(), []);
+		const r = rp.cheapest(g, id('Jita'), [id('Amarr')], base({ security: 'high-only' }));
+		assert.ok(r.path.every((s) => rp.securityBand(s) === 'high'), names(r.path).join(' '));
+	});
+
+	it('plans multi-stop routes in the cheapest order, with the hub last', () => {
+		const g = rp.buildGraph(gates(), []);
+		const stops = [
+			{ label: 'Hub', targets: [id('Jita')], last: true },
+			{ label: 'Far', targets: [id('Amarr')] },
+			{ label: 'Near', targets: [id('Perimeter')] },
+		];
+		const r = rp.planStops(g, id('Urlen'), stops, base());
+		assert.deepStrictEqual(r.legs.map((l) => l.stop.label), ['Near', 'Far', 'Hub']);
+		assert.strictEqual(r.legs[0].path[0], id('Urlen'));
+		assert.strictEqual(r.legs[1].path[0], id('Perimeter'));
+	});
+
+	it('routes blue and red loot to the nearest buyer', () => {
+		const g = rp.buildGraph(gates(), []);
+		const blue = rp.cheapest(g, id('Jita'), guidance_profiles.blueLootSystems.map((x) => x + 30000000), base());
+		assert.ok(guidance_profiles.blueLootSystems.indexOf(blue.path[blue.path.length - 1] - 30000000) >= 0);
+	});
+
+	it('picks the hub that pays most, unless a near-equal one is closer', () => {
+		const hubs = [
+			{ key: 'jita', name: 'Jita 4-4', buy: 100e6, systemID: 1 },
+			{ key: 'amarr', name: 'Amarr', buy: 98.5e6, systemID: 2 },
+			{ key: 'rens', name: 'Rens', buy: 60e6, systemID: 3 },
+		];
+		assert.strictEqual(rp.chooseHub(hubs, { 1: 20, 2: 5, 3: 1 }).key, 'amarr');
+		assert.strictEqual(rp.chooseHub(hubs, { 1: 20, 2: 5, 3: 1 }, 0.01).key, 'jita');
+		assert.strictEqual(rp.chooseHub(hubs, { 1: null, 2: null, 3: 4 }).key, 'rens');
+		assert.strictEqual(rp.chooseHub(hubs, {}), null);
+	});
+
+	it('turns a route into k-space waypoints, ending at the station', () => {
+		const route = { legs: [
+			{ stop: { label: 'a' }, path: [id('Urlen'), J, id('Perimeter')] },
+			{ stop: { label: 'Resupply', stations: { 30000142: 60003760 } }, path: [id('Perimeter'), id('Jita')] },
+		] };
+		assert.deepStrictEqual(rp.waypoints(route), [id('Perimeter'), 60003760]);
+	});
+
+	it('reads mask wormholes and EVE-Scout links as two-way edges', () => {
+		const sigs = { 1: { systemID: '30000142', signatureID: 'abc', name: 'home' }, 2: { systemID: String(J), signatureID: 'xyz' } };
+		const e = rp.maskEdges({ 9: { id: 9, initialID: 1, secondaryID: 2, type: 'B274', life: 'stable', mass: 'destab' } }, sigs);
+		assert.strictEqual(e.length, 2);
+		assert.deepStrictEqual([e[0].from, e[0].to, e[0].sig, e[0].mass], [30000142, J, 'abc', 'destab']);
+		assert.deepStrictEqual([e[1].from, e[1].to, e[1].sig], [J, 30000142, 'xyz']);
+		const es = rp.eveScoutEdges([{ id: '81', out_system_id: 30002086, in_system_id: 30005320, out_signature: 'LQO-745', in_signature: 'XCJ-915', wh_type: 'N944', max_ship_size: 'capital', remaining_hours: 2, signature_type: 'wormhole' }]);
+		assert.strictEqual(es.length, 2);
+		assert.deepStrictEqual([es[0].from, es[0].to, es[0].sig, es[0].life], [30002086, 30005320, 'LQO-745', 'critical']);
+		assert.ok(es[0].jump >= 375e6);
+	});
+
+	it('lists the hottest unscanned systems on a route', () => {
+		const route = { legs: [{ path: [1, 2, 3, 4] }] };
+		assert.deepStrictEqual(rp.scanCandidates(route, { 2: [1, 0], 3: [5, 2], 4: [2, 0] }, { 4: true }, 12), [3, 2]);
+	});
+
+	it('lists who gets the route: tracked characters ticked unless unticked', () => {
+		const saved = global.tripwire;
+		global.tripwire = { esi: { characters: { 11: { characterID: 11, characterName: 'Zed' }, 22: { characterID: 22, characterName: 'Amy' }, 33: { characterID: 33, characterName: 'Bob' } } } };
+		global.tracking = { isGrouped: (c) => c != 33 };
+		const list = rp.recipients({ 22: false });
+		assert.deepStrictEqual(list.map((r) => [r.character.characterName, r.tracked, r.ticked]), [['Amy', true, false], ['Zed', true, true], ['Bob', false, false]]);
+		assert.deepStrictEqual(rp.recipients({ 33: true }).filter((r) => r.ticked).map((r) => r.character.characterID), [22, 11, 33]);
+		delete global.tracking;
+		global.tripwire = saved;
+	});
+});

@@ -1,0 +1,22 @@
+/* Route panel (app/js/route-planner.js). */
+#routeWidget .content { overflow: auto; }
+#routeWidget .route-row { margin-bottom: 4px; }
+#routeWidget input[type=text] { background: var(--n-050); color: var(--n-800); border: 1px solid var(--n-300); font: inherit; padding: 1px 3px; }
+#routeWidget .route-cargo textarea { width: 100%; box-sizing: border-box; }
+#routeWidget .route-bad { color: var(--data-danger); }
+#routeWidget .route-dim { color: var(--n-600); }
+#routeWidget .route-head { margin: 6px 0 2px; }
+#routeWidget .route-leg { margin: 4px 0; }
+#routeWidget .route-stop { color: var(--n-800); }
+#routeWidget .route-path { font-size: 13px; letter-spacing: 1px; word-break: break-all; }
+#routeWidget .route-sys { cursor: pointer; padding: 0 1px; border-bottom: 2px solid transparent; }
+#routeWidget .route-sys.route-danger-low { border-bottom-color: var(--data-bronze); }
+#routeWidget .route-sys.route-danger-medium { border-bottom-color: var(--data-bronze); background: var(--n-200); }
+#routeWidget .route-sys.route-danger-high { border-bottom-color: var(--data-danger); background: var(--n-250); }
+#routeWidget .route-hole { color: var(--n-600); padding: 0 1px; }
+#routeWidget .route-holes, #routeWidget .route-warn { margin-top: 6px; line-height: 1.5; }
+#routeWidget span.route-danger-high { color: var(--data-danger); font-weight: bold; }
+#routeWidget span.route-danger-medium { color: var(--data-bronze); font-weight: bold; }
+#routeWidget .route-push-row { margin: 4px 0; line-height: 1.8; }
+#routeWidget .route-recipient { margin-right: 8px; white-space: nowrap; cursor: pointer; }
+#routeWidget .route-recipient input { vertical-align: middle; margin: 0 2px 0 0; }
