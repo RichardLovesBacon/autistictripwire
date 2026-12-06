@@ -60,10 +60,9 @@
 	outline: none;
 }
 
-/* A hidden panel leaves its grid cell empty rather than reflowing the others.
-   Gridster positions every widget absolutely from saved coordinates, so
-   collapsing the gap would mean rewriting those coordinates and losing the
-   layout the user arranged. Bring it back from the palette. */
+/* layout.js takes a hidden panel out of the grid altogether; this is a
+   fallback for the moment before it does. Bring one back from the layout
+   menu (the layout icon in the top bar). */
 .gridWidget.panel-hidden {
 	display: none;
 }
@@ -72,4 +71,42 @@
 #layout.active ~ * .gridWidget,
 .gridster.editing .gridWidget {
 	border-color: var(--accent, var(--data-info));
+}
+
+/* Layout menu, open while the layout is being edited (layout.js). */
+#layout-menu {
+	z-index: 10;
+	min-width: 190px;
+	padding: 6px 10px 8px;
+	border-radius: 3px;
+	box-shadow: 0 2px 8px var(--shadow-25);
+}
+
+#layout-menu .layout-menu-title {
+	font-weight: bold;
+	text-transform: uppercase;
+	letter-spacing: .1em;
+	font-size: .85em;
+	color: var(--n-750);
+	margin-bottom: 4px;
+}
+
+#layout-menu label {
+	display: block;
+	padding: 2px 0;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+#layout-menu #layout-reset {
+	display: block;
+	padding: 2px 0;
+}
+
+#layout-menu .layout-menu-hint {
+	margin-top: 6px;
+	max-width: 200px;
+	font-size: .8em;
+	color: var(--n-500);
+	white-space: normal;
 }

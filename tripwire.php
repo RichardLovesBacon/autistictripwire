@@ -152,7 +152,7 @@ $system = $_REQUEST['system'] ?? '';
 
 	<div class="gridster">
 		<ul>
-			<li id="infoWidget" class="gridWidget" data-row="1" data-col="1" data-sizex="7" data-sizey="6" data-min-sizex="5" data-min-sizey="4" style="width: 410px; height: 350px;">
+			<li id="infoWidget" class="gridWidget">
 				<div class="controls">
 					<div style="float: right;">
 						<span id="favorite-control-wrapper"><!-- for tutorial -->
@@ -198,7 +198,7 @@ $system = $_REQUEST['system'] ?? '';
 					<div id="infoStatics" class="pointer"></div>
 				</div>
 			</li>
-			<li id="signaturesWidget" class="gridWidget" data-row="1" data-col="8" data-sizex="7" data-sizey="6" data-min-sizex="5" data-min-sizey="2" style="width: 410px; height: 350px;">
+			<li id="signaturesWidget" class="gridWidget">
 				<div class="controls">
 					<i id="add-signature" data-icon="plus" data-tooltip="Add a new signature"></i>
 					<i id="paste-signatures" data-icon="plus-circle" data-tooltip="Paste probe scanner results. Ctrl-V anywhere on the page does the same."></i>
@@ -239,7 +239,7 @@ $system = $_REQUEST['system'] ?? '';
 					</div>
 				</div>
 			</li>
-			<li id="notesWidget" class="gridWidget" data-row="1" data-col="15" data-sizex="7" data-sizey="6" data-min-sizex="5" data-min-sizey="2" style="width: 410px; height: 350px;">
+			<li id="notesWidget" class="gridWidget">
 				<div class="controls">
 					<i id="add-comment" data-icon="plus" data-tooltip="Add a new comment"></i>
 					<i id="comment-sort" data-icon="sort" data-tooltip="Sort comments by creation date"></i>
@@ -275,7 +275,7 @@ $system = $_REQUEST['system'] ?? '';
 					</div>
 				</div>
 			</li>
-			<li id="chainWidget" class="gridWidget" data-row="7" data-col="1" data-sizex="21" data-sizey="8" data-min-sizex="5" data-min-sizey="4" style="width: 1250px; height: 470px;">
+			<li id="chainWidget" class="gridWidget">
 				<div class="controls">
 					<span id="chainTabs"></span>
 					<i id="newTab" data-icon="plus" data-tooltip="New tab"></i>
@@ -380,7 +380,7 @@ $system = $_REQUEST['system'] ?? '';
 					</ul>				
 				</div>
 			</li>
-			<li id="intelWidget" class="gridWidget" data-row="15" data-col="1" data-sizex="11" data-sizey="7" data-min-sizex="6" data-min-sizey="4" style="width: 600px; height: 410px;">
+			<li id="intelWidget" class="gridWidget">
 				<div class="controls">
 					<div style="float: right;">
 						<a href="intel.php" target="tripwire-intel" rel="noopener" class="tp-popout" data-tooltip="Open in its own window">&#8599;</a>
@@ -390,7 +390,7 @@ $system = $_REQUEST['system'] ?? '';
 					<?php tp_intel_markup(true); ?>
 				</div>
 			</li>
-			<li id="appraisalWidget" class="gridWidget" data-row="15" data-col="12" data-sizex="10" data-sizey="7" data-min-sizex="6" data-min-sizey="4" style="width: 545px; height: 410px;">
+			<li id="appraisalWidget" class="gridWidget">
 				<div class="controls">
 					<div style="float: right;">
 						<a href="appraisal.php" target="tripwire-appraisal" rel="noopener" class="tp-popout" data-tooltip="Open in its own window">&#8599;</a>
@@ -400,7 +400,7 @@ $system = $_REQUEST['system'] ?? '';
 					<?php tp_appraisal_markup(true); ?>
 				</div>
 			</li>
-			<li id="structuresWidget" class="gridWidget" data-row="22" data-col="1" data-sizex="21" data-sizey="7" data-min-sizex="8" data-min-sizey="4" style="width: 1150px; height: 410px;">
+			<li id="structuresWidget" class="gridWidget">
 				<div class="controls">
 					<div style="float: right;">
 						<a href="#" class="structures-reload tp-popout" data-tooltip="Reload structures">&#8635;</a>
@@ -410,7 +410,7 @@ $system = $_REQUEST['system'] ?? '';
 					<div class="tp-tool structures-body"><p class="tp-status">Structures, reinforcement timers and structure alerts for the corporations of tracked characters on this mask appear here.</p></div>
 				</div>
 			</li>
-			<li id="routeWidget" class="gridWidget" data-row="29" data-col="1" data-sizex="12" data-sizey="8" data-min-sizex="7" data-min-sizey="4" style="width: 655px; height: 470px;">
+			<li id="routeWidget" class="gridWidget">
 				<div class="controls">
 					<div style="float: right;">
 						<a href="#" class="route-reload tp-popout" data-tooltip="Fetch fresh kill data and plan again">&#8635;</a>
@@ -452,7 +452,7 @@ $system = $_REQUEST['system'] ?? '';
 					</div>
 				</div>
 			</li>
-			<li id="fleetWidget" class="gridWidget" data-row="29" data-col="13" data-sizex="9" data-sizey="8" data-min-sizex="6" data-min-sizey="4" style="width: 490px; height: 470px;">
+			<li id="fleetWidget" class="gridWidget">
 				<div class="controls">
 					<div style="float: right;">
 						<a href="#" class="fleet-reload tp-popout" data-tooltip="Read the fleet again">&#8635;</a>
