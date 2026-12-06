@@ -138,3 +138,8 @@
 #tracking [data-icon="red-giant"].stable:before {
 	color:  var(--data-good);
 }
+/* Per-character jump mass modifiers on the tracking card */
+#tracking .ship-row { white-space: nowrap; }
+#tracking .ship-row .mass-mods { float: right; margin-left: 4px; }
+#tracking .ship-row .mass-mods i { opacity: .35; margin-left: 2px; }
+#tracking .ship-row .mass-mods i.active { opacity: 1; }

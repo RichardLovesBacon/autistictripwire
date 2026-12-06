@@ -28,7 +28,7 @@ tripwire.esi = function() {
 			shipTypeID: character.shipTypeID,
 			shipTypeName: character.shipTypeName,
 			online: character.online,
-			massOptions: tripwire.massOptions,
+			massOptions: tracking.massOptions(character.characterID),
 			characterOptions: options.tracking.characterOptions[character.characterID],
 		};				
 		console.info('Updating tracking for ' + character.characterName, tripwire.data.tracking[character.characterID]);
@@ -157,8 +157,9 @@ tripwire.esi = function() {
                     character.shipDate = moment(jqXHR.getResponseHeader("last-modified"), "ddd, DD MMMM YYYY HH:mm:ss").format();
 
                     if (character.shipID != data.ship_item_id) {
+                        const hadShip = !!character.shipID;
                         character.shipID = data.ship_item_id || null;
-						tripwire.resetMassOptions();
+						if (hadShip) { tripwire.resetMassOptions(this.characterID); }
 						updateTracking(character);
                     }
 
@@ -527,6 +528,7 @@ tripwire.esi = function() {
         }
 		
 		set_tracking_text();
+		tracking.syncMassToolbar();
 
         tripwire.esi.ship();
         tripwire.esi.location();

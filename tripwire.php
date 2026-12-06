@@ -97,7 +97,7 @@ $system = $_REQUEST['system'] ?? '';
 														<td class="station text" data-tooltip="">&nbsp;</td>
 													</tr>
 													<tr>
-														<td class="ship text">&nbsp;</td>
+														<td class="ship-row"><span class="ship text">&nbsp;</span><span class="mass-mods"><i data-icon="prop-mod" class="jump-hot interactable" data-property="prop" data-tooltip="Jumping hot: prop mod on (adds 50kt, 500kt for capitals). Logged with this character's wormhole jumps."></i><i data-icon="anchor" class="jump-higgs interactable" data-property="higgs" data-tooltip="Higgs Anchor fitted: doubles this character's jump mass"></i></span></td>
 													</tr>
 													<tr>
 														<td class="shipname text">&nbsp;</td>
@@ -291,8 +291,8 @@ $system = $_REQUEST['system'] ?? '';
 						<tr><td><div class='guide frig'></div></td><td>Frigate</td><td></td></tr>
 					</table>">&equiv;</i>
 					<span>|</span>
-					<i id="hot-jump" data-icon="prop-mod" data-tooltip="Jumping hot (prop on)"></i>
-					<i id="higgs-jump" data-icon="anchor" data-tooltip="Higgs Anchor fitted"></i>
+					<i id="hot-jump" data-icon="prop-mod" data-tooltip="Jumping hot (prop on) for every linked character. Set it per character on the Tracking cards."></i>
+					<i id="higgs-jump" data-icon="anchor" data-tooltip="Higgs Anchor fitted on every linked character. Set it per character on the Tracking cards."></i>
 					<div style="float: right;">
 						<button id="chain-zoom-reset" class="hidden">Reset Zoom</button>
 						<!-- <i class="tutorial" data-tooltip="Show tutorial for this section">?</i> -->
@@ -1203,6 +1203,7 @@ $system = $_REQUEST['system'] ?? '';
 			</thead>
 			<tbody></tbody>
 		</table></div>
+		<div id="rolling-planner"></div>
 	</div>
 
 	<div id="dialog-ping" title="" class="hidden" style="width:300px">
