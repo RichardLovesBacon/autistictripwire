@@ -19,10 +19,39 @@ const tracking = {
 		if(charOptions.showShip) { $clone.find('.show-ship').addClass('active'); }
 		if(charOptions.group) { $clone.find('.group').addClass('active'); $clone.addClass('grouped'); }
 		if(charOptions.scout) { $clone.find('.scout').addClass('active'); }
+		if(charOptions.prop) { $clone.find('.jump-hot').addClass('active'); }
+		if(charOptions.higgs) { $clone.find('.jump-higgs').addClass('active'); }
 		
 		return $clone;
 	},
-	defaultCharacterOptions: { show: true, showShip: true, group: true, scout: false },
+	defaultCharacterOptions: { show: true, showShip: true, group: true, scout: false, prop: false, higgs: false },
+
+	/** Jump mass modifiers for one character, logged with its wormhole jumps (refresh.php) */
+	massOptions: function(characterID) {
+		const o = tracking.characterOptions(characterID);
+		return { prop: !!o.prop, higgs: !!o.higgs };
+	},
+
+	/** Set prop / higgs for one character (undefined leaves a flag as it is), update its card and tell the server */
+	setMassOptions: function(characterID, prop, higgs) {
+		const o = tracking.characterOptions(characterID);
+		if (prop !== undefined) { o.prop = !!prop; }
+		if (higgs !== undefined) { o.higgs = !!higgs; }
+		options.tracking.characterOptions[characterID] = o;
+		const $card = $("#tracking .tracking-clone[data-characterid='"+ characterID +"']");
+		$card.find('.jump-hot').toggleClass('active', o.prop);
+		$card.find('.jump-higgs').toggleClass('active', o.higgs);
+		if (tripwire.esi.characters[characterID]) { tripwire.esi.updateTracking(tripwire.esi.characters[characterID]); }
+		tracking.syncMassToolbar();
+	},
+
+	/** The chain toolbar's hot / higgs buttons show active when every linked character has the flag */
+	syncMassToolbar: function() {
+		const ids = Object.keys(tripwire.esi.characters || {});
+		const all = function(flag) { return ids.length > 0 && ids.every(function(id) { return tracking.massOptions(id)[flag]; }); };
+		$("#hot-jump").toggleClass("active", all('prop'));
+		$("#higgs-jump").toggleClass("active", all('higgs'));
+	},
 
 	/** A character's options with defaults filled in (older saved options have no `group` key) */
 	characterOptions: function(characterID) {
@@ -125,6 +154,10 @@ $("#track").on("click", ".tracking-clone i.interactable", function(e) {
 	options.save();
 	set_tracking_text();
 	if (tripwire.esi.characters[characterID]) { tripwire.esi.updateTracking(tripwire.esi.characters[characterID]); }
+	if (elem.dataset.property === 'prop' || elem.dataset.property === 'higgs') {
+		tracking.syncMassToolbar();
+		if (tripwire.rolling) { tripwire.rolling.refreshDialog(); }
+	}
 });
 
 $("#login").on("click", "#removeESI", function() {
