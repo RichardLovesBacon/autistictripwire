@@ -128,3 +128,23 @@ describe('Automap - wormhole evaluation', () => {
 		});		
 	});
 });
+describe('Automap - several tracked characters', () => {
+	beforeEach(() => { automapState.recentJumps = {}; });
+	it('First jump through a hole is new', () => assert.equal(automapSeenRecently(C1, C2, 1000), false));
+	it('Second character taking the same hole is skipped', () => {
+		automapSeenRecently(C1, C2, 1000);
+		assert.equal(automapSeenRecently(C1, C2, 5000), true);
+	});
+	it('Same hole in the other direction is skipped', () => {
+		automapSeenRecently(C1, C2, 1000);
+		assert.equal(automapSeenRecently(C2, C1, 5000), true);
+	});
+	it('Different hole is new', () => {
+		automapSeenRecently(C1, C2, 1000);
+		assert.equal(automapSeenRecently(C1, C3, 5000), false);
+	});
+	it('Same hole after the window is new again', () => {
+		automapSeenRecently(C1, C2, 1000);
+		assert.equal(automapSeenRecently(C1, C2, 1000 + 61000), false);
+	});
+});
