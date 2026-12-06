@@ -30,3 +30,9 @@ try {
     http_response_code(503);
     exit('Database unavailable');
 }
+
+// Connection Tripwire uses to apply its own database updates (db-update.php).
+// Locally the Tripwire user already has full rights on its own database, so the
+// same connection is used. Without this every page stops with "Tripwire's
+// database needs to be updated, but no update connection is configured."
+$mysql_update = $mysql;
