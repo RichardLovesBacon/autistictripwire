@@ -69,3 +69,5 @@ jobs:
         run: php tests/php/evewho.test.php
       - name: Universe data from the SDE over HTTP
         run: php tests/php/sde.test.php
+      - name: Fleet templates and building a fleet
+        run: php tests/php/fleet.test.php

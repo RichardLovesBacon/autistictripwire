@@ -41,6 +41,14 @@ define('ENABLE_SEARCH_SCOPE', true);
 // must be removed and added again.
 define('ENABLE_STRUCTURE_SCOPES', false);
 
+// Fleet management (the Fleet panel). Adds esi-fleets.read_fleet.v1 and
+// esi-fleets.write_fleet.v1 to the scopes asked for when a character is added
+// for tracking, so a fleet boss's character can show the fleet to the mask and
+// build it from a template. Add both scopes to your EVE application first, or
+// SSO refuses the login. Characters added before this was turned on must be
+// removed and added again.
+define('ENABLE_FLEET_SCOPES', false);
+
 // Optional third-party integrations. These are disabled by default so a new
 // installation does not contact Google Analytics or PayPal merely because the
 // corresponding include files are present.
