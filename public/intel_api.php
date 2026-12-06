@@ -52,4 +52,49 @@ if ($action === 'stats') {
 	tp_json_out(array('id' => $id, 'stats' => tp_intel_summarise_stats($r['json']), 'cached' => $r['cached']));
 }
 
+if ($action === 'deep') {
+	// Tags and "flies with": the pilot's newest kills and losses from
+	// zKillboard (two throttled, hour-cached calls), full killmails from ESI
+	// (cached for a year: they never change), item and hull names from ESI.
+	$id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+	if ($id <= 0) tp_json_out(array('error' => 'Bad character ID'), 400);
+	$k = tp_zkill('/kills/characterID/' . $id . '/', 3600);
+	$l = tp_zkill('/losses/characterID/' . $id . '/', 3600);
+	if ($k['json'] === null && $k['status'] !== 200) tp_json_out(array('error' => 'zKillboard: ' . $k['error']), $k['status'] === 429 ? 429 : 502);
+	$killZkb = tp_intel_newest($k['json'], TP_INTEL_DEEP_KILLS);
+	$lossZkb = tp_intel_newest($l['json'], TP_INTEL_DEEP_LOSSES);
+	$refs = array();
+	foreach ($killZkb + $lossZkb as $kmID => $z) $refs[] = array($kmID, $z['hash']);
+	$mails = tp_esi_killmails($refs);
+	$kills = array_intersect_key($mails, $killZkb);
+	$losses = array_intersect_key($mails, $lossZkb);
+
+	$itemIDs = array();
+	$shipIDs = array();
+	foreach ($losses as $km) {
+		if (isset($km['victim']['ship_type_id'])) $shipIDs[] = $km['victim']['ship_type_id'];
+		foreach (isset($km['victim']['items']) ? $km['victim']['items'] : array() as $it) if (isset($it['item_type_id'])) $itemIDs[] = $it['item_type_id'];
+	}
+	foreach ($kills as $km) {
+		foreach (isset($km['attackers']) ? $km['attackers'] : array() as $a) {
+			if (!isset($a['character_id']) || (int) $a['character_id'] !== $id) continue;
+			if (isset($a['ship_type_id'])) $shipIDs[] = $a['ship_type_id'];
+			if (isset($a['weapon_type_id'])) $itemIDs[] = $a['weapon_type_id'];
+		}
+	}
+	$names = tp_esi_names($itemIDs);
+	$groups = tp_esi_type_groups($shipIDs);
+	$profile = tp_intel_profile($id, $kills, $losses, $killZkb + $lossZkb, $names, $groups);
+
+	$orgIDs = array();
+	foreach ($profile['flyWith'] as $list) foreach ($list as $o) $orgIDs[] = $o['id'];
+	$orgNames = tp_esi_names($orgIDs);
+	foreach ($profile['flyWith'] as &$list) {
+		foreach ($list as &$o) $o['name'] = isset($orgNames[$o['id']]) ? $orgNames[$o['id']] : '';
+		unset($o);
+	}
+	unset($list);
+	tp_json_out(array('id' => $id, 'profile' => $profile));
+}
+
 tp_json_out(array('error' => 'Unknown action'), 400);

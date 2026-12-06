@@ -13,6 +13,11 @@ window.tpIntel = (function() {
 		var paste = q("paste");
 		var go = q("go");
 		var auto = q("auto");
+		var deep = q("deep");
+		if (deep) {
+			deep.checked = localStorage.getItem("tripwire.intel.deep") !== "0";
+			deep.addEventListener("change", function() { localStorage.setItem("tripwire.intel.deep", deep.checked ? "1" : "0"); });
+		}
 		var status = q("status");
 		var table = q("table");
 		var tbody = table.querySelector("tbody");
@@ -36,8 +41,9 @@ window.tpIntel = (function() {
 				p.alliance ? zk("alliance", p.alliance.id, p.alliance.name || "?") : null
 			]);
 			var tr = el("tr", { "data-id": p.id }, [
-				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name)]),
+				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name), el("div", { className: "tp-tags" })]),
 				ships, org,
+				el("td", { className: "tp-flywith" }),
 				el("td", { className: "num tp-stat", "data-k": "danger", text: "…" }),
 				el("td", { className: "num tp-stat", "data-k": "kills" }),
 				el("td", { className: "num tp-stat", "data-k": "losses" }),
@@ -72,6 +78,37 @@ window.tpIntel = (function() {
 				top.appendChild(el("span", { className: "tp-ship", title: sh.name + ": " + sh.kills + " kills (recent)" }, [img("types", sh.id, 32, sh.name), sh.name + " ×" + sh.kills]));
 			});
 			if (!s.topShips.length && s.lastActiveMonth) { top.appendChild(el("span", { className: "tp-muted", text: "last kill " + s.lastActiveMonth })); }
+		}
+
+		// Tags (cyno, bait?, blops...) and the corps/alliances most often on
+		// the same kills, from the pilot's recent killmails.
+		function fillProfile(row, prof) {
+			row.profile = prof;
+			var tr = row.tr, p = row.p;
+			var tags = tr.querySelector(".tp-tags");
+			tags.textContent = "";
+			prof.tags.forEach(function(t) {
+				tags.appendChild(el("span", { className: "tp-tag tp-tag-" + t.level, title: t.title + " (" + t.count + " of the last " + (prof.sample.kills + prof.sample.losses) + " mails)", text: t.label }));
+			});
+			var cell = tr.querySelector(".tp-flywith");
+			cell.textContent = "";
+			if (!prof.sample.kills) { cell.appendChild(el("span", { className: "tp-muted", text: "no recent kills" })); return; }
+			var ownCorp = p.corporation && p.corporation.id, ownAlliance = p.alliance && p.alliance.id;
+			// Alliances first; corps only where they add something (no alliance, or not the pilot's own).
+			var list = prof.flyWith.alliances.map(function(a) { return { kind: "alliance", o: a, own: a.id === ownAlliance }; })
+				.concat(prof.flyWith.corporations.filter(function(c) { return c.id !== ownCorp; }).map(function(c) { return { kind: "corporation", o: c, own: false }; }))
+				.filter(function(x) { return x.o.share >= 0.2 || x.own; })
+				.slice(0, 3);
+			if (!list.length) { cell.appendChild(el("span", { className: "tp-muted", text: "mixed / solo" })); }
+			list.forEach(function(x) {
+				var other = !x.own && !(x.kind === "corporation" && x.o.id === ownCorp);
+				cell.appendChild(el("div", { className: "tp-org" + (other ? " tp-other" : ""), title: x.o.kills + " of " + prof.sample.kills + " recent kills" + (other ? ": not the pilot's current " + (x.kind === "alliance" ? "alliance" : "corp") + ", possible alt or friends" : "") }, [
+					img(x.kind === "alliance" ? "alliances" : "corporations", x.o.id, 32, ""),
+					zk(x.kind, x.o.id, x.o.name || "?"),
+					el("span", { className: "tp-muted", text: " " + Math.round(x.o.share * 100) + "%" })
+				]));
+			});
+			if (prof.avgFleet) { cell.title = "Average " + prof.avgFleet + " attackers on their kills"; }
 		}
 
 		function sortValue(row, k) {
@@ -130,7 +167,24 @@ window.tpIntel = (function() {
 						});
 					});
 				}, Promise.resolve()).then(function() {
-					if (mine === run) { status.textContent = rows.length + " pilots" + note + "."; resort(); }
+					if (mine !== run) { return; }
+					resort();
+					if (deep && !deep.checked) { status.textContent = rows.length + " pilots" + note + "."; return; }
+					// Second pass, slower: tags and who they fly with.
+					var deepDone = 0;
+					return rows.filter(function(r) { return r.stats && r.stats.known; }).reduce(function(chain, r, i, list) {
+						return chain.then(function() {
+							if (mine !== run) { return; }
+							status.textContent = rows.length + " pilots" + note + ". Reading killmails " + (deepDone + 1) + "/" + list.length;
+							return T.json("intel_api.php?action=deep&id=" + r.p.id).then(function(d) { fillProfile(r, d.profile); }, function(err) {
+								var c = r.tr.querySelector(".tp-flywith");
+								c.textContent = "";
+								c.appendChild(el("span", { className: "tp-muted", title: err.message, text: "error" }));
+							}).then(function() { deepDone++; });
+						});
+					}, Promise.resolve()).then(function() {
+						if (mine === run) { status.textContent = rows.length + " pilots" + note + "."; }
+					});
 				});
 			}).catch(function(err) {
 				if (mine === run) { status.textContent = err.message; }
