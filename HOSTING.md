@@ -114,7 +114,12 @@ it doesn't drop off in six months.
    esi-location.read_online.v1
    esi-characters.read_titles.v1
    esi-search.search_structures.v1
+   esi-corporations.read_structures.v1
+   esi-characters.read_notifications.v1
    ```
+
+   The last two feed the Structures panel (see
+   [Structure timers](#structure-timers)).
 
 4. Keep the page open. You need its **Client ID** and **Secret Key** next.
 
@@ -193,6 +198,28 @@ gunzip -c backups/tripwire-YYYYMMDD-HHMM.sql.gz | docker compose exec -T mysql s
 
 To move to a new computer, set it up with steps 1, 2 and 6, using a copy of
 your old `.env`, then restore your latest backup.
+
+## Structure timers
+
+The Structures panel shows your corps' structure timers, attack alerts, fuel
+and services to everyone on the mask (details in the
+[README](README.md#structure-timers)). On a hosted Tripwire:
+
+1. The EVE application needs `esi-corporations.read_structures.v1` and
+   `esi-characters.read_notifications.v1` (step 4).
+2. `.env` needs `ENABLE_STRUCTURE_SCOPES=true`. The setup script writes it for
+   new installs. On an older install, add the line, then run
+   `docker compose -f docker-compose.hosted.yml up -d` so the containers pick
+   it up.
+3. Each member who wants their corp covered removes their character under
+   Characters, then adds it again, approving the new scopes. It must hold the
+   **Station Manager** or **Director** role in game for the structure list;
+   without the role, only notifications are read. One character with roles per
+   corp is enough; for an alliance, one per member corp.
+
+The `cron` container runs `structures.cron.php` every 3 minutes. Check it
+with `docker compose -f docker-compose.hosted.yml logs cron | grep -i structures`.
+The panel's footer says which characters are being read, and why any are not.
 
 ## Security
 
