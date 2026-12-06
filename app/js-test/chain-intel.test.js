@@ -79,6 +79,20 @@ describe('Chain map intel sharing', () => {
 		ci.sync({ now: Math.floor(Date.now() / 1000), systems: [{ systemID: 30000142, time: T }, { systemID: 31000005, time: T + 1 }] });
 		assert.ok(calls.every(c => !/30000142/.test(c.url)));
 	});
+	it('clears one system and everything, for the mask', async () => {
+		calls.length = 0;
+		ci.result({ systemID: '31000006', systemName: 'J1', scout: 'Me', at: Date.now() }, [pilot('a', known(10, 0))]);
+		ci.result({ systemID: '31000007', systemName: 'J2', scout: 'Me', at: Date.now() }, [pilot('b', known(10, 0))]);
+		calls.length = 0;
+		assert.strictEqual(await ci.clear('31000006'), true);
+		assert.ok(/action=clear/.test(calls[0].url));
+		assert.deepStrictEqual(JSON.parse(calls[0].opts.body), { systemID: 31000006 });
+		assert.ok(!ci.entries()['31000006'] && ci.entries()['31000007']);
+		calls.length = 0;
+		assert.strictEqual(await ci.clearAll(), true);
+		assert.deepStrictEqual(JSON.parse(calls[0].opts.body), { all: true });
+		assert.deepStrictEqual(Object.keys(ci.entries()), []);
+	});
 	it('drops systems the index no longer lists', async () => {
 		await new Promise(r => setTimeout(r, 10));
 		ci.sync({ now: Math.floor(Date.now() / 1000), systems: [] });
