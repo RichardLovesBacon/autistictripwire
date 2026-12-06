@@ -177,11 +177,13 @@ $db_update_diffs = [
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 		// Fleets bossed by a character on the mask (fleet.inc.php, fleet_api.php):
 		// the latest roster read from ESI, shown to everyone on the mask while fresh.
+		// templateID: the template last built into it, which the doctrine check uses by default.
 		['name' => 'fleet snapshots', 'diff' => 'CREATE TABLE if not exists `fleet_snapshots` (
 			`fleetID` bigint NOT NULL,
 			`maskID` decimal(12,1) NOT NULL,
 			`bossID` int NOT NULL,
 			`userID` int NOT NULL,
+			`templateID` int NULL,
 			`data` mediumtext NOT NULL,
 			`updatedAt` int NOT NULL DEFAULT 0,
 			PRIMARY KEY (`fleetID`),

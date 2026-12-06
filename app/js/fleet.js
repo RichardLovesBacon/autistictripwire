@@ -114,7 +114,103 @@ tripwire.fleet = (function() {
 	}
 
 	function emptyTemplate() {
-		return { name: "New fleet", commander: null, wings: [{ name: "Wing 1", commander: null, squads: [{ name: "Squad 1", commander: null, members: [] }] }] };
+		return { name: "New fleet", commander: null, ships: [], wings: [{ name: "Wing 1", commander: null, squads: [{ name: "Squad 1", commander: null, ships: [], members: [] }] }] };
+	}
+
+	// Composition and doctrine ---------------------------------------------------
+
+	var ROLE_ORDER = ["dps", "logi", "tackle", "ewar", "links", "scout", "capital", "support", "pod", "unknown"];
+	var ROLE_LABELS = { dps: "DPS", logi: "Logi", tackle: "Tackle", ewar: "EWAR", links: "Links", scout: "Scouts", capital: "Capitals", support: "Support", pod: "Pods", unknown: "Other" };
+
+	/** Counts by role and by hull: {roles: [{role, label, count}], hulls: [{name, role, count}]}. */
+	function composition(snap) {
+		var roles = {}, hulls = {};
+		(snap && snap.members || []).forEach(function(m) {
+			var role = ROLE_LABELS[m.shipRole] ? m.shipRole : "unknown";
+			roles[role] = (roles[role] || 0) + 1;
+			var name = m.shipName || "Unknown ship";
+			var h = hulls[name] || (hulls[name] = { name: name, role: role, count: 0 });
+			h.count++;
+		});
+		return {
+			roles: ROLE_ORDER.filter(function(r) { return roles[r]; }).map(function(r) { return { role: r, label: ROLE_LABELS[r], count: roles[r] }; }),
+			hulls: Object.keys(hulls).map(function(k) { return hulls[k]; }).sort(function(a, b) { return (b.count - a.count) || a.name.localeCompare(b.name); })
+		};
+	}
+
+	/** Every pilot slot of a template: [{name, characterID, role, wing, squad, ships, ownShips}] with wing/squad names; ownShips when the squad has its own list. */
+	function slots(t) {
+		var out = [];
+		if (!t) { return out; }
+		var fleetShips = t.ships || [];
+		if (t.commander) { out.push({ p: t.commander, role: "fleet_commander", wing: null, squad: null, ships: fleetShips }); }
+		(t.wings || []).forEach(function(w) {
+			if (w.commander) { out.push({ p: w.commander, role: "wing_commander", wing: w.name, squad: null, ships: fleetShips }); }
+			(w.squads || []).forEach(function(s) {
+				var own = !!(s.ships && s.ships.length), ships = own ? s.ships : fleetShips;
+				if (s.commander) { out.push({ p: s.commander, role: "squad_commander", wing: w.name, squad: s.name, ships: ships, own: own }); }
+				(s.members || []).forEach(function(m) { out.push({ p: m, role: "squad_member", wing: w.name, squad: s.name, ships: ships, own: own }); });
+			});
+		});
+		return out.map(function(x) { return { name: x.p.name, characterID: x.p.characterID || null, role: x.role, wing: x.wing, squad: x.squad, ships: x.ships, ownShips: !!x.own }; });
+	}
+
+	function where(role, wing, squad) {
+		if (role === "fleet_commander") { return "fleet commander"; }
+		if (role === "wing_commander") { return "wing commander of " + wing; }
+		return wing + " / " + squad + (role === "squad_commander" ? " as squad commander" : "");
+	}
+
+	/**
+	 * A fleet checked against a template: which pilots fly a ship the doctrine
+	 * doesn't list for their squad, sit somewhere else than the template says,
+	 * aren't in the template, or are in the template but not in the fleet.
+	 * {members: {characterID: [{kind: off|misplaced|extra, text}]}, off, misplaced, extra: [names], missing: [names]}
+	 */
+	function doctrine(snap, t) {
+		var out = { members: {}, off: 0, misplaced: 0, extra: [], missing: [] };
+		if (!snap || !t) { return out; }
+		var byID = {}, byName = {}, seen = {};
+		slots(t).forEach(function(s) {
+			if (s.characterID) { byID[s.characterID] = s; }
+			if (s.name) { byName[String(s.name).toLowerCase()] = s; }
+		});
+		var wingName = {}, squadName = {};
+		(snap.wings || []).forEach(function(w) {
+			wingName[w.id] = w.name;
+			(w.squads || []).forEach(function(q) { squadName[q.id] = q.name; });
+		});
+		(snap.members || []).forEach(function(m) {
+			var slot = byID[m.characterID] || byName[String(m.name).toLowerCase()];
+			var flags = [];
+			if (slot) { seen[slot.characterID || String(slot.name).toLowerCase()] = true; }
+			var allowed = slot ? slot.ships : (t.ships || []);
+			var lower = allowed.map(function(x) { return String(x).toLowerCase(); });
+			if (lower.length && m.shipName && lower.indexOf(String(m.shipName).toLowerCase()) < 0) {
+				flags.push({ kind: "off", text: m.shipName + " is off doctrine" + (slot && slot.ownShips ? " for " + slot.squad : "") + ": " + allowed.join(", ") });
+				out.off++;
+			}
+			if (slot) {
+				var wing = wingName[m.wingID], squad = squadName[m.squadID];
+				var same = slot.role === m.role &&
+					(slot.wing === null || String(slot.wing).toLowerCase() === String(wing || "").toLowerCase()) &&
+					(slot.squad === null || String(slot.squad).toLowerCase() === String(squad || "").toLowerCase());
+				if (!same) {
+					flags.push({ kind: "misplaced", text: "Template has them as " + where(slot.role, slot.wing, slot.squad) });
+					out.misplaced++;
+				}
+			} else {
+				flags.push({ kind: "extra", text: "Not in the template" });
+				out.extra.push(m.name);
+			}
+			if (flags.length) { out.members[m.characterID] = flags; }
+		});
+		slots(t).forEach(function(s) {
+			var key = s.characterID || String(s.name).toLowerCase();
+			if (seen[key] || (s.name && seen[String(s.name).toLowerCase()])) { return; }
+			out.missing.push(s.name || String(s.characterID));
+		});
+		return out;
 	}
 
 	function copy(t) { return JSON.parse(JSON.stringify(t)); }
@@ -163,29 +259,70 @@ tripwire.fleet = (function() {
 		return "<span class='fleet-char'><b>" + esc(c.characterName) + "</b>: <span class='" + cls + "'>" + esc(text) + "</span></span>";
 	}
 
-	function memberRow(m, indent) {
+	// Which template a fleet is checked against: picked here (remembered in
+	// this browser), otherwise the one last built into it.
+	var STORE = "tripwire.fleetDoctrine";
+	function picks() { try { return JSON.parse(localStorage.getItem(STORE) || "{}") || {}; } catch (e) { return {}; } }
+	function doctrineFor(f) {
+		var p = picks();
+		var id = Object.prototype.hasOwnProperty.call(p, f.fleetID) ? +p[f.fleetID] : f.templateID;
+		return id ? findTemplate(id) : null;
+	}
+
+	function memberRow(m, indent, check) {
+		var flags = check && check.members[m.characterID] || [];
+		var tags = flags.map(function(fl) {
+			var cls = fl.kind === "off" ? "tp-tag-bad" : (fl.kind === "misplaced" ? "tp-tag-warn" : "tp-tag-info");
+			var word = fl.kind === "off" ? "off doctrine" : (fl.kind === "misplaced" ? "out of place" : "not in template");
+			return " <span class='tp-tag " + cls + "' data-tooltip='" + esc(fl.text) + "'>" + word + "</span>";
+		}).join("");
 		var sys = m.systemID ? "<a href='.?system=" + encodeURIComponent(systemName(m.systemID)) + "' class='fleet-system' data-systemid='" + esc(m.systemID) + "'>" + esc(systemName(m.systemID)) + "</a>" : "";
-		return "<tr><td class='fleet-indent-" + indent + "'>" + esc(m.name) + (m.role !== "squad_member" ? " <span class='tp-muted'>" + esc(roleLabel(m.role)) + "</span>" : "") + "</td>" +
-			"<td>" + esc(m.shipName || "") + "</td><td>" + sys + (m.stationID ? " <span class='tp-muted' data-tooltip='Docked'>&#9875;</span>" : "") + "</td></tr>";
+		var off = flags.some(function(fl) { return fl.kind === "off"; });
+		return "<tr><td class='fleet-indent-" + indent + "'>" + esc(m.name) + (m.role !== "squad_member" ? " <span class='tp-muted'>" + esc(roleLabel(m.role)) + "</span>" : "") + tags + "</td>" +
+			"<td" + (off ? " class='tp-bad'" : "") + ">" + esc(m.shipName || "") + (m.shipRole && ROLE_LABELS[m.shipRole] && m.shipRole !== "unknown" ? " <span class='tp-muted fleet-role'>" + ROLE_LABELS[m.shipRole] + "</span>" : "") + "</td><td>" + sys + (m.stationID ? " <span class='tp-muted' data-tooltip='Docked'>&#9875;</span>" : "") + "</td></tr>";
+	}
+
+	function compMarkup(f, t, check) {
+		var c = composition(f), out = [];
+		out.push("<div class='fleet-comp'>" + c.roles.map(function(r) { return "<span class='fleet-comp-role fleet-r-" + r.role + "'><b>" + r.count + "</b> " + esc(r.label) + "</span>"; }).join("") +
+			(c.hulls.length ? " <details class='fleet-hulls'><summary>hulls</summary>" + c.hulls.map(function(h) { return "<span>" + h.count + "&times; " + esc(h.name) + "</span>"; }).join(", ") + "</details>" : "") + "</div>");
+		var opts = "<option value='0'>none</option>" + (Array.isArray(templates) ? templates : []).map(function(x) {
+			return "<option value='" + x.id + "'" + (t && t.id === x.id ? " selected" : "") + ">" + esc(x.name) + "</option>";
+		}).join("");
+		var verdict = "";
+		if (t) {
+			var parts = [];
+			if (check.off) { parts.push("<span class='tp-bad'>" + check.off + " off doctrine</span>"); }
+			if (check.misplaced) { parts.push("<span class='tp-warn'>" + check.misplaced + " out of place</span>"); }
+			if (check.missing.length) { parts.push("<span class='tp-warn' data-tooltip='" + esc(check.missing.join(", ")) + "'>" + check.missing.length + " not in fleet yet</span>"); }
+			if (check.extra.length) { parts.push("<span class='tp-muted' data-tooltip='" + esc(check.extra.join(", ")) + "'>" + check.extra.length + " not in the template</span>"); }
+			var hasShips = slots(t).some(function(s) { return s.ships.length; }) || (t.ships || []).length;
+			verdict = parts.length ? parts.join(" · ") : "<span class='tp-ok'>Everyone on doctrine and in place</span>";
+			if (!hasShips) { verdict += " <span class='tp-muted'>(the template lists no ships; add them in its editor)</span>"; }
+		}
+		out.push("<div class='tp-actions fleet-doctrine'><label class='tp-check'>Doctrine <select class='fleet-doctrine-pick' data-fleetid='" + esc(f.fleetID) + "'>" + opts + "</select></label> " + verdict + "</div>");
+		return out.join("");
 	}
 
 	function fleetTable(f, now) {
 		var l = layout(f), rows = [];
+		var t = doctrineFor(f), check = t ? doctrine(f, t) : null;
 		rows.push("<div class='fleet-head'><b>Fleet of " + esc(f.bossName || "?") + "</b> <span class='tp-muted'>· " + (f.members || []).length + " pilots · read " + ago(now - (f.updatedAt || now)) + "</span>" +
 			" <a href='#' class='fleet-capture' data-fleetid='" + esc(f.fleetID) + "' data-tooltip='Save the wings, squads and who sits where as a new template'>save as template</a></div>");
+		rows.push(compMarkup(f, t, check));
 		rows.push("<table class='tp-table fleet-roster'><tr><th>Pilot</th><th>Ship</th><th>System</th></tr>");
-		if (l.commander) { rows.push(memberRow(l.commander, 0)); }
+		if (l.commander) { rows.push(memberRow(l.commander, 0, check)); }
 		l.wings.forEach(function(w) {
 			rows.push("<tr class='fleet-group'><td colspan='3'>" + esc(w.name) + "</td></tr>");
-			if (w.commander) { rows.push(memberRow(w.commander, 1)); }
+			if (w.commander) { rows.push(memberRow(w.commander, 1, check)); }
 			w.squads.forEach(function(s) {
 				var count = s.members.length + (s.commander ? 1 : 0);
 				rows.push("<tr class='fleet-subgroup'><td colspan='3'>" + esc(s.name) + " <span class='tp-muted'>(" + count + ")</span></td></tr>");
-				if (s.commander) { rows.push(memberRow(s.commander, 2)); }
-				s.members.forEach(function(m) { rows.push(memberRow(m, 2)); });
+				if (s.commander) { rows.push(memberRow(s.commander, 2, check)); }
+				s.members.forEach(function(m) { rows.push(memberRow(m, 2, check)); });
 			});
 		});
-		l.loose.forEach(function(m) { rows.push(memberRow(m, 0)); });
+		l.loose.forEach(function(m) { rows.push(memberRow(m, 0, check)); });
 		rows.push("</table>");
 		return rows.join("");
 	}
@@ -202,9 +339,11 @@ tripwire.fleet = (function() {
 			out.push("<p class='tp-foot'>Fleet scopes are off: add esi-fleets.read_fleet.v1 and esi-fleets.write_fleet.v1 to your EVE application, set ENABLE_FLEET_SCOPES, then remove and re-add your characters.</p>");
 		}
 		var fleets = data.fleets || [];
+		var openHulls = $b.find("details.fleet-hulls[open]").length > 0;
 		if (fleets.length) { fleets.forEach(function(f) { out.push(fleetTable(f, now)); }); }
 		else { out.push("<p class='tp-muted'>No fleet shared with this mask. Form a fleet in game with a tracked character as the boss, and it shows up here and on the chain map.</p>"); }
 		$b.html(out.join(""));
+		if (openHulls) { $b.find("details.fleet-hulls").attr("open", "open"); }
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($b.find("[data-tooltip]")); }
 	}
 
@@ -288,6 +427,22 @@ tripwire.fleet = (function() {
 		return "<li class='fleet-chip' data-name='" + esc(p.name) + "' data-id='" + esc(p.characterID || "") + "'>" + esc(p.name || p.characterID) +
 			(removable ? " <a href='#' class='fleet-chip-x' data-tooltip='Take out of the template'>&times;</a>" : "") + "</li>";
 	}
+	function shipList(ships, scope) {
+		return "<ul class='fleet-ships' data-scope='" + scope + "'>" + (ships || []).map(function(n) {
+			return "<li class='fleet-ship' data-name='" + esc(n) + "'>" + esc(n) + " <a href='#' class='fleet-ship-x'>&times;</a></li>";
+		}).join("") + "<li class='fleet-ship-new'><input type='text' class='fleet-ship-add' list='fleet-hull-names' placeholder='" + "Add a hull" + "' aria-label='Add a doctrine ship'></li></ul>";
+	}
+	var hullOptions = null;
+	function hullDatalist() {
+		if (hullOptions === null) {
+			var names = {};
+			var mass = typeof appData !== "undefined" && appData.mass || {};
+			Object.keys(mass).forEach(function(id) { if (mass[id] && mass[id].typeName) { names[mass[id].typeName] = true; } });
+			hullOptions = Object.keys(names).sort().map(function(n) { return "<option value='" + esc(n) + "'>"; }).join("");
+		}
+		return "<datalist id='fleet-hull-names'>" + hullOptions + "</datalist>";
+	}
+
 	function slot(p, role) {
 		return "<ul class='fleet-slot fleet-one' data-role='" + role + "'>" + (p ? chip(p, true) : "") + "</ul>";
 	}
@@ -303,6 +458,7 @@ tripwire.fleet = (function() {
 			"<span class='fleet-editor-status tp-status'>" + esc(editing.status || "") + "</span></div>");
 		out.push("<p class='tp-foot'>Drag pilots between slots, or type a name in a squad's box and press Enter. Wing and squad names are at most " + NAME_MAX + " characters (EVE's limit).</p>");
 		out.push("<div class='fleet-unit'><span class='fleet-label'>Fleet commander</span>" + slot(t.commander, "fc") + "</div>");
+		out.push("<div class='fleet-unit fleet-doctrine-ships'><span class='fleet-label' data-tooltip='Hulls allowed in this fleet. A squad with its own list uses that instead. Leave empty for no ship check.'>Doctrine ships</span>" + shipList(t.ships, "fleet") + "</div>");
 		t.wings.forEach(function(w, wi) {
 			out.push("<div class='fleet-wing' data-wing='" + wi + "'><div class='fleet-unit'>" +
 				"<input type='text' class='fleet-w-name' maxlength='" + NAME_MAX + "' value='" + esc(w.name) + "' aria-label='Wing name'>" +
@@ -314,6 +470,7 @@ tripwire.fleet = (function() {
 					"<span class='fleet-label'>Squad commander</span>" + slot(s.commander, "sc") +
 					" <a href='#' class='fleet-remove-squad' data-tooltip='Remove this squad'>&times;</a></div>" +
 					"<ul class='fleet-slot fleet-members' data-role='m'>" + s.members.map(function(m) { return chip(m, true); }).join("") + "</ul>" +
+					"<div class='fleet-unit'><span class='fleet-label'>Squad ships</span>" + shipList(s.ships, "squad") + "</div>" +
 					"<input type='text' class='fleet-add' list='fleet-pilot-names' placeholder='Add pilot' aria-label='Add a pilot to this squad'></div>");
 			});
 			out.push("<a href='#' class='fleet-add-squad'>+ squad</a></div>");
@@ -322,6 +479,7 @@ tripwire.fleet = (function() {
 		var offer = pool(t, trackedCharacters(), data && data.fleets);
 		out.push("<div class='fleet-pool'><span class='fleet-label'>Pilots to drag in</span><ul class='fleet-slot fleet-pool-list' data-role='pool'>" + offer.map(function(p) { return chip(p, false); }).join("") + "</ul></div>");
 		out.push("<datalist id='fleet-pilot-names'>" + offer.map(function(p) { return "<option value='" + esc(p.name) + "'>"; }).join("") + "</datalist>");
+		out.push(hullDatalist());
 		out.push("</div>");
 		$b.html(out.join(""));
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($b.find("[data-tooltip]")); }
@@ -353,13 +511,16 @@ tripwire.fleet = (function() {
 
 	/** The editor's DOM as a template. */
 	function readEditor($root) {
-		var t = { name: $.trim($root.find(".fleet-t-name").val() || ""), commander: readPilot($root.find(".fleet-slot[data-role='fc'] .fleet-chip").first()), wings: [] };
+		var ships = function($ul) { return $ul.find(".fleet-ship").map(function() { return this.getAttribute("data-name"); }).get(); };
+		var t = { name: $.trim($root.find(".fleet-t-name").val() || ""), commander: readPilot($root.find(".fleet-slot[data-role='fc'] .fleet-chip").first()),
+			ships: ships($root.find(".fleet-ships[data-scope='fleet']")), wings: [] };
 		$root.find(".fleet-wing").each(function() {
 			var $w = $(this);
 			var wing = { name: $.trim($w.find("> .fleet-unit .fleet-w-name").val() || ""), commander: readPilot($w.find("> .fleet-unit .fleet-slot[data-role='wc'] .fleet-chip").first()), squads: [] };
 			$w.find(".fleet-squad").each(function() {
 				var $s = $(this);
-				var squad = { name: $.trim($s.find(".fleet-s-name").val() || ""), commander: readPilot($s.find(".fleet-slot[data-role='sc'] .fleet-chip").first()), members: [] };
+				var squad = { name: $.trim($s.find(".fleet-s-name").val() || ""), commander: readPilot($s.find(".fleet-slot[data-role='sc'] .fleet-chip").first()),
+					ships: ships($s.find(".fleet-ships[data-scope='squad']")), members: [] };
 				$s.find(".fleet-slot[data-role='m'] .fleet-chip").each(function() { squad.members.push(readPilot($(this))); });
 				wing.squads.push(squad);
 			});
@@ -383,7 +544,7 @@ tripwire.fleet = (function() {
 	}
 
 	function findTemplate(id) {
-		return (templates || []).filter(function(t) { return t.id === id; })[0] || null;
+		return (Array.isArray(templates) ? templates : []).filter(function(t) { return t.id === id; })[0] || null;
 	}
 
 	function save() {
@@ -411,6 +572,7 @@ tripwire.fleet = (function() {
 			templates = r.error ? { error: r.error } : (r.templates || []);
 			if (confirmDelete && !findTemplate(confirmDelete)) { confirmDelete = null; }
 			renderTemplates();
+			renderLive(); // the doctrine check reads the templates
 		}, function() { renderTemplates(); });
 	}
 
@@ -512,14 +674,14 @@ tripwire.fleet = (function() {
 			e.preventDefault();
 			readBack(true);
 			var n = editing.t.wings.length + 1;
-			editing.t.wings.push({ name: "Wing " + n, commander: null, squads: [{ name: "Squad 1", commander: null, members: [] }] });
+			editing.t.wings.push({ name: "Wing " + n, commander: null, squads: [{ name: "Squad 1", commander: null, ships: [], members: [] }] });
 			renderEditor();
 		});
 		on("click", ".fleet-add-squad", function(e) {
 			e.preventDefault();
 			readBack(true);
 			var w = editing.t.wings[+$(this).closest(".fleet-wing").attr("data-wing")];
-			if (w) { w.squads.push({ name: "Squad " + (w.squads.length + 1), commander: null, members: [] }); }
+			if (w) { w.squads.push({ name: "Squad " + (w.squads.length + 1), commander: null, ships: [], members: [] }); }
 			renderEditor();
 		});
 		on("click", ".fleet-remove-wing", function(e) {
@@ -559,6 +721,34 @@ tripwire.fleet = (function() {
 			$box("fleet-wing").filter("[data-wing='" + wi + "']").find(".fleet-squad[data-squad='" + si + "'] .fleet-add").trigger("focus");
 		});
 		on("input", ".fleet-t-name, .fleet-w-name, .fleet-s-name", function() { if (editing) { editing.dirty = true; } });
+		on("click", ".fleet-ship-x", function(e) {
+			e.preventDefault();
+			$(this).closest(".fleet-ship").remove();
+			readBack(true);
+			renderEditor();
+		});
+		on("keydown", ".fleet-ship-add", function(e) {
+			if (e.key !== "Enter") { return; }
+			e.preventDefault();
+			var name = $.trim(this.value);
+			if (!name) { return; }
+			var $ul = $(this).closest(".fleet-ships");
+			var dup = $ul.find(".fleet-ship").filter(function() { return this.getAttribute("data-name").toLowerCase() === name.toLowerCase(); }).length;
+			if (!dup) { $("<li class='fleet-ship'></li>").attr("data-name", name).insertBefore($(this).closest(".fleet-ship-new")); }
+			// Find this list again after the editor redraws.
+			var wi = $(this).closest(".fleet-wing").attr("data-wing"), si = $(this).closest(".fleet-squad").attr("data-squad"), scope = $ul.attr("data-scope");
+			readBack(true);
+			renderEditor();
+			var $again = scope === "fleet" ? $box("fleet-ships").filter("[data-scope='fleet']")
+				: $box("fleet-wing").filter("[data-wing='" + wi + "']").find(".fleet-squad[data-squad='" + si + "'] .fleet-ships");
+			$again.find(".fleet-ship-add").trigger("focus");
+		});
+		on("change", ".fleet-doctrine-pick", function() {
+			var p = picks();
+			p[this.getAttribute("data-fleetid")] = this.value;
+			try { localStorage.setItem(STORE, JSON.stringify(p)); } catch (e) { /* private mode */ }
+			renderLive();
+		});
 
 		$(document).on("click", "#chainMap .node-fleet", function(e) { e.stopPropagation(); });
 		document.addEventListener("visibilitychange", function() { if (!document.hidden) { poll(); } });
@@ -567,6 +757,7 @@ tripwire.fleet = (function() {
 
 	return {
 		poll: poll, renderMap: renderMap, layout: layout, bySystem: bySystem, stats: stats, pilotNames: pilotNames,
-		pool: pool, emptyTemplate: emptyTemplate, roleLabel: roleLabel, ago: ago, readEditor: readEditor
+		pool: pool, emptyTemplate: emptyTemplate, roleLabel: roleLabel, ago: ago, readEditor: readEditor,
+		composition: composition, doctrine: doctrine, slots: slots
 	};
 })();

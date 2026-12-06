@@ -72,3 +72,71 @@ describe('Fleet panel', () => {
 		assert.strictEqual(fl.ago(7300), '2h ago');
 	});
 });
+
+describe('Fleet composition and doctrine', () => {
+	const fleet = {
+		fleetID: '9', templateID: 1,
+		wings: [{ id: 10, name: 'Main', squads: [{ id: 100, name: 'DPS' }, { id: 101, name: 'Logi' }] }],
+		members: [
+			{ characterID: 1, name: 'Boss', role: 'fleet_commander', shipName: 'Damnation', shipRole: 'links' },
+			{ characterID: 2, name: 'Alpha', role: 'squad_member', wingID: 10, squadID: 100, shipName: 'Kronos', shipRole: 'dps' },
+			{ characterID: 3, name: 'Bravo', role: 'squad_member', wingID: 10, squadID: 100, shipName: 'Kronos', shipRole: 'dps' },
+			{ characterID: 4, name: 'Healer', role: 'squad_member', wingID: 10, squadID: 100, shipName: 'Guardian', shipRole: 'logi' },
+			{ characterID: 5, name: 'Rando', role: 'squad_member', wingID: 10, squadID: 101, shipName: 'Capsule', shipRole: 'pod' },
+			{ characterID: 6, name: 'Mystery', role: 'squad_member', wingID: 10, squadID: 101, shipRole: 'unknown' },
+		],
+	};
+	const t = {
+		id: 1, name: 'Armor', ships: ['Damnation', 'Kronos'], commander: { name: 'Boss', characterID: 1 },
+		wings: [{ name: 'Main', commander: null, squads: [
+			{ name: 'DPS', ships: [], members: [{ name: 'alpha' }, { name: 'Bravo', characterID: 3 }] },
+			{ name: 'Logi', ships: ['Guardian'], members: [{ name: 'Healer' }, { name: 'Late Guy' }] },
+		] }],
+	};
+
+	it('counts roles and hulls', () => {
+		const c = fl.composition(fleet);
+		assert.deepStrictEqual(c.roles.map(r => r.label + ' ' + r.count), ['DPS 2', 'Logi 1', 'Links 1', 'Pods 1', 'Other 1']);
+		assert.deepStrictEqual(c.hulls[0], { name: 'Kronos', role: 'dps', count: 2 });
+		assert.ok(c.hulls.some(h => h.name === 'Unknown ship'));
+		assert.deepStrictEqual(fl.composition(null), { roles: [], hulls: [] });
+	});
+
+	it('lists template slots with the ships each may fly', () => {
+		const s = fl.slots(t);
+		assert.strictEqual(s.length, 5);
+		assert.deepStrictEqual(s[0].ships, ['Damnation', 'Kronos']);
+		assert.deepStrictEqual(s.find(x => x.name === 'Healer').ships, ['Guardian']);
+		assert.strictEqual(s.find(x => x.name === 'Healer').ownShips, true);
+		assert.strictEqual(s.find(x => x.name === 'alpha').ownShips, false);
+	});
+
+	it('flags off-doctrine ships, pilots out of place, extras and missing pilots', () => {
+		const d = fl.doctrine(fleet, t);
+		assert.strictEqual(d.members[1], undefined, 'boss on doctrine and in place');
+		assert.strictEqual(d.members[2], undefined, 'name match is case-insensitive');
+		assert.deepStrictEqual(d.members[4].map(f => f.kind), ['misplaced'], 'logi pilot sitting in DPS: ship checked against their template squad, so only out of place');
+		assert.strictEqual(d.members[4][0].text, 'Template has them as Main / Logi');
+		assert.deepStrictEqual(d.members[5].map(f => f.kind), ['off', 'extra'], 'a pod is off doctrine; Rando is not in the template');
+		assert.deepStrictEqual(d.members[6].map(f => f.kind), ['extra'], 'no ship: no ship check');
+		assert.strictEqual(d.members[5][0].text, 'Capsule is off doctrine: Damnation, Kronos');
+		assert.strictEqual(d.off, 1);
+		assert.strictEqual(d.misplaced, 1);
+		assert.deepStrictEqual(d.extra, ['Rando', 'Mystery']);
+		assert.deepStrictEqual(d.missing, ['Late Guy']);
+	});
+
+	it('names the squad when its own list applies', () => {
+		const f2 = { wings: fleet.wings, members: [{ characterID: 4, name: 'Healer', role: 'squad_member', wingID: 10, squadID: 101, shipName: 'Kronos' }] };
+		const d = fl.doctrine(f2, t);
+		assert.strictEqual(d.members[4][0].text, 'Kronos is off doctrine for Logi: Guardian');
+		assert.deepStrictEqual(fl.doctrine(f2, null), { members: {}, off: 0, misplaced: 0, extra: [], missing: [] });
+	});
+
+	it('does not check ships when the template lists none', () => {
+		const bare = JSON.parse(JSON.stringify(t));
+		bare.ships = [];
+		bare.wings[0].squads[1].ships = [];
+		assert.strictEqual(fl.doctrine(fleet, bare).off, 0);
+	});
+});

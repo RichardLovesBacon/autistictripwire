@@ -63,9 +63,26 @@ function tp_fleet_pilot($p) {
 	return array('name' => $name, 'characterID' => $id);
 }
 
+/** A doctrine's ship list: distinct hull names, case kept from the first mention. */
+function tp_fleet_ships($list) {
+	$out = array(); $seen = array();
+	foreach (is_array($list) ? $list : array() as $name) {
+		if (!is_string($name)) continue;
+		$name = tp_fleet_clean_text($name, 50);
+		$key = mb_strtolower($name);
+		if ($name === '' || isset($seen[$key])) continue;
+		$seen[$key] = true;
+		$out[] = $name;
+		if (count($out) >= 60) break;
+	}
+	return $out;
+}
+
 /**
  * A template as sent by the browser, cleaned up:
- *   {name, commander: pilot|null, wings: [{name, commander, squads: [{name, commander, members: [pilot]}]}]}
+ *   {name, commander: pilot|null, ships: [hull], wings: [{name, commander, squads: [{name, commander, ships, members: [pilot]}]}]}
+ * ships is the doctrine: the hulls allowed in the fleet, and per squad (a
+ * squad's list, when it has one, replaces the fleet's for its pilots).
  * A pilot named twice keeps the first slot. $warnings collects what was dropped.
  */
 function tp_fleet_template_normalize($t, &$warnings = null) {
@@ -95,6 +112,7 @@ function tp_fleet_template_normalize($t, &$warnings = null) {
 	$out = array(
 		'name' => tp_fleet_clean_text(isset($t['name']) ? $t['name'] : '', TP_FLEET_TEMPLATE_NAME_MAX),
 		'commander' => $take(isset($t['commander']) ? $t['commander'] : null, 'fleet commander'),
+		'ships' => tp_fleet_ships(isset($t['ships']) ? $t['ships'] : null),
 		'wings' => array(),
 	);
 	if ($out['name'] === '') $out['name'] = 'Fleet';
@@ -123,6 +141,7 @@ function tp_fleet_template_normalize($t, &$warnings = null) {
 			$squad = array(
 				'name' => $sname !== '' ? $sname : 'Squad ' . ($si + 1),
 				'commander' => $take(isset($s['commander']) ? $s['commander'] : null, $wing['name'] . ' squad ' . ($si + 1) . ' commander'),
+				'ships' => tp_fleet_ships(isset($s['ships']) ? $s['ships'] : null),
 				'members' => array(),
 			);
 			foreach (isset($s['members']) && is_array($s['members']) ? $s['members'] : array() as $m) {
@@ -264,11 +283,37 @@ function tp_fleet_member_body(array $op) {
 }
 
 /**
+ * What a hull does in a fleet, from its group (ESI group names, as
+ * tp_esi_type_groups returns them):
+ * logi, tackle, ewar, links, scout, capital, dps, support, pod, or unknown.
+ */
+function tp_fleet_role_for_group($group) {
+	static $map = null;
+	if ($map === null) $map = array(
+		'Logistics' => 'logi', 'Logistics Frigate' => 'logi', 'Force Auxiliary' => 'logi',
+		'Interceptor' => 'tackle', 'Interdictor' => 'tackle', 'Heavy Interdiction Cruiser' => 'tackle',
+		'Electronic Attack Ship' => 'ewar', 'Force Recon Ship' => 'ewar', 'Combat Recon Ship' => 'ewar', 'Recon Ship' => 'ewar',
+		'Command Ship' => 'links', 'Command Destroyer' => 'links',
+		'Covert Ops' => 'scout', 'Expedition Frigate' => 'scout',
+		'Carrier' => 'capital', 'Dreadnought' => 'capital', 'Lancer Dreadnought' => 'capital', 'Supercarrier' => 'capital', 'Titan' => 'capital',
+		'Capsule' => 'pod',
+		'Industrial' => 'support', 'Deep Space Transport' => 'support', 'Blockade Runner' => 'support', 'Freighter' => 'support', 'Jump Freighter' => 'support',
+		'Industrial Command Ship' => 'support', 'Capital Industrial Ship' => 'support', 'Mining Barge' => 'support', 'Exhumer' => 'support', 'Shuttle' => 'support',
+		'Black Ops' => 'dps', 'Stealth Bomber' => 'dps', 'Marauder' => 'dps', 'Tactical Destroyer' => 'dps', 'Strategic Cruiser' => 'dps',
+	);
+	if (!is_string($group) || $group === '') return 'unknown';
+	if (isset($map[$group])) return $map[$group];
+	if (preg_match('/^(Frigate|Destroyer|Cruiser|Battlecruiser|Battleship|Assault Frigate|Heavy Assault Cruiser|Attack Battlecruiser|Combat Battlecruiser|Flag Cruiser)$/', $group)) return 'dps';
+	return 'unknown';
+}
+
+/**
  * A fleet as the mask sees it. $names: ID => name for characters and ship types.
  * {fleetID, bossID, bossName, wings: [{id, name, squads: [{id, name}]}],
- *  members: [{characterID, name, role, wingID, squadID, shipTypeID, shipName, systemID, stationID, joined, warp}]}
+ *  members: [{characterID, name, role, wingID, squadID, shipTypeID, shipName, shipGroup, shipRole, systemID, stationID, joined, warp}]}
+ * $groups: ship typeID => group name, for the role.
  */
-function tp_fleet_snapshot($fleetID, $bossID, array $wings, array $members, array $names) {
+function tp_fleet_snapshot($fleetID, $bossID, array $wings, array $members, array $names, array $groups = array()) {
 	$w = array();
 	foreach (tp_fleet_sorted($wings) as $wing) {
 		$squads = array();
@@ -290,6 +335,8 @@ function tp_fleet_snapshot($fleetID, $bossID, array $wings, array $members, arra
 			'squadID' => isset($row['squad_id']) && (int) $row['squad_id'] > 0 ? (int) $row['squad_id'] : null,
 			'shipTypeID' => $ship,
 			'shipName' => $ship && isset($names[$ship]) ? $names[$ship] : null,
+			'shipGroup' => $ship && isset($groups[$ship]) ? $groups[$ship] : null,
+			'shipRole' => $ship ? tp_fleet_role_for_group(isset($groups[$ship]) ? $groups[$ship] : null) : 'unknown',
 			'systemID' => isset($row['solar_system_id']) ? (int) $row['solar_system_id'] : null,
 			'stationID' => isset($row['station_id']) ? (int) $row['station_id'] : null,
 			'joined' => isset($row['join_time']) ? (strtotime($row['join_time']) ?: null) : null,
@@ -308,19 +355,23 @@ function tp_fleet_snapshot($fleetID, $bossID, array $wings, array $members, arra
 
 /** A template that rebuilds a fleet as it is now: its wings, squads and who sits where. */
 function tp_fleet_template_from_snapshot(array $snap, $name) {
-	$t = array('name' => $name, 'commander' => null, 'wings' => array());
+	$t = array('name' => $name, 'commander' => null, 'ships' => array(), 'wings' => array());
 	$wingIndex = array(); $squadIndex = array();
 	foreach ($snap['wings'] as $wi => $w) {
 		$wingIndex[$w['id']] = $wi;
 		$wing = array('name' => $w['name'], 'commander' => null, 'squads' => array());
 		foreach ($w['squads'] as $si => $s) {
 			$squadIndex[$s['id']] = array($wi, $si);
-			$wing['squads'][] = array('name' => $s['name'], 'commander' => null, 'members' => array());
+			$wing['squads'][] = array('name' => $s['name'], 'commander' => null, 'ships' => array(), 'members' => array());
 		}
 		$t['wings'][] = $wing;
 	}
 	foreach ($snap['members'] as $m) {
 		$p = array('name' => $m['name'], 'characterID' => $m['characterID']);
+		// The hulls flown now become the doctrine: per squad, and fleet-wide for the commanders.
+		$hull = isset($m['shipName']) && $m['shipName'] && (!isset($m['shipRole']) || $m['shipRole'] !== 'pod') ? $m['shipName'] : null;
+		if ($m['role'] === 'fleet_commander' || $m['role'] === 'wing_commander' || !isset($squadIndex[$m['squadID']])) { if ($hull) $t['ships'][] = $hull; }
+		else if ($hull) { list($wi, $si) = $squadIndex[$m['squadID']]; $t['wings'][$wi]['squads'][$si]['ships'][] = $hull; }
 		if ($m['role'] === 'fleet_commander') { $t['commander'] = $p; continue; }
 		if ($m['role'] === 'wing_commander' && isset($wingIndex[$m['wingID']])) { $t['wings'][$wingIndex[$m['wingID']]]['commander'] = $p; continue; }
 		if (!isset($squadIndex[$m['squadID']])) continue;
@@ -577,7 +628,10 @@ function tp_fleet_store_snapshot(PDO $db, $fleetID, $bossID, $userID, $maskID, $
 		if (isset($m['ship_type_id'])) $ids[] = (int) $m['ship_type_id'];
 	}
 	$names = tp_esi_names($ids);
-	$snap = tp_fleet_snapshot($fleetID, $bossID, $wr['json'], $mr['json'], $names);
+	$shipIDs = array();
+	foreach ($mr['json'] as $m) if (isset($m['ship_type_id'])) $shipIDs[] = (int) $m['ship_type_id'];
+	$groups = $shipIDs ? tp_esi_type_groups($shipIDs) : array(); // cached 30 days
+	$snap = tp_fleet_snapshot($fleetID, $bossID, $wr['json'], $mr['json'], $names, $groups);
 	$db->prepare('INSERT INTO fleet_snapshots (fleetID, maskID, bossID, userID, data, updatedAt) VALUES (:f, :m, :b, :u, :d, :t)
 		ON DUPLICATE KEY UPDATE maskID = VALUES(maskID), bossID = VALUES(bossID), userID = VALUES(userID), data = VALUES(data), updatedAt = VALUES(updatedAt)')
 		->execute(array(':f' => $fleetID, ':m' => $maskID, ':b' => $bossID, ':u' => $userID, ':d' => json_encode($snap), ':t' => time()));
@@ -586,13 +640,14 @@ function tp_fleet_store_snapshot(PDO $db, $fleetID, $bossID, $userID, $maskID, $
 
 /** Fleets shared with a mask, refreshed in the last TP_FLEET_SNAPSHOT_TTL seconds. */
 function tp_fleet_mask_snapshots(PDO $db, $maskID) {
-	$stmt = $db->prepare('SELECT data, updatedAt FROM fleet_snapshots WHERE maskID = :m AND updatedAt >= :t ORDER BY updatedAt DESC');
+	$stmt = $db->prepare('SELECT data, updatedAt, templateID FROM fleet_snapshots WHERE maskID = :m AND updatedAt >= :t ORDER BY updatedAt DESC');
 	$stmt->execute(array(':m' => $maskID, ':t' => time() - TP_FLEET_SNAPSHOT_TTL));
 	$out = array();
 	foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
 		$snap = json_decode((string) $row['data'], true);
 		if (!is_array($snap)) continue;
 		$snap['updatedAt'] = (int) $row['updatedAt'];
+		$snap['templateID'] = $row['templateID'] === null ? null : (int) $row['templateID']; // the template last built into it
 		$out[] = $snap;
 	}
 	return $out;
@@ -623,7 +678,7 @@ function tp_fleet_template(PDO $db, $maskID, $id) {
 
 /** Insert ($id 0) or update a template of the mask. Returns its ID, or 0 if $id isn't the mask's. */
 function tp_fleet_save_template(PDO $db, $maskID, $id, array $t, $byName) {
-	$data = json_encode(array('commander' => $t['commander'], 'wings' => $t['wings']));
+	$data = json_encode(array('commander' => $t['commander'], 'ships' => $t['ships'], 'wings' => $t['wings']));
 	if ($id > 0) {
 		$stmt = $db->prepare('UPDATE fleet_templates SET name = :n, data = :d, updatedByName = :b, updatedAt = :t WHERE id = :id AND maskID = :m');
 		$stmt->execute(array(':n' => $t['name'], ':d' => $data, ':b' => $byName, ':t' => time(), ':id' => $id, ':m' => $maskID));

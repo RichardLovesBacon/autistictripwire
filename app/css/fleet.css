@@ -59,3 +59,20 @@
 	cursor: default;
 }
 #chainMap .node-fleet::before { content: "\2691\00a0"; font-weight: normal; }
+
+/* Composition and doctrine */
+#fleetWidget .fleet-comp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0; }
+#fleetWidget .fleet-comp-role b { font-size: 12px; color: var(--n-880); }
+#fleetWidget .fleet-r-logi b { color: var(--data-good); }
+#fleetWidget .fleet-r-tackle b, #fleetWidget .fleet-r-ewar b { color: var(--data-warn); }
+#fleetWidget .fleet-r-capital b { color: var(--data-danger); }
+#fleetWidget .fleet-r-pod b { color: var(--n-550); }
+#fleetWidget .fleet-hulls { flex-basis: 100%; color: var(--n-700); }
+#fleetWidget .fleet-hulls summary { cursor: pointer; color: var(--n-600); font-size: 10px; }
+#fleetWidget .fleet-doctrine { margin: 2px 0 4px; gap: 6px; }
+#fleetWidget .fleet-role { font-size: 10px; }
+#fleetWidget .fleet-ships { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+#fleetWidget .fleet-ship { display: inline-block; padding: 0 5px; line-height: 16px; border-radius: 3px; border: 1px solid var(--n-400); color: var(--n-800); white-space: nowrap; }
+#fleetWidget .fleet-ship-x { color: var(--n-600); text-decoration: none; }
+#fleetWidget .fleet-ship-x:hover { color: var(--data-danger); }
+#fleetWidget .fleet-ship-add { width: 11em; }

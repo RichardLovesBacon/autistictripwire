@@ -96,7 +96,7 @@ $snap = tp_fleet_snapshot(1234567890123, 90000001, $fleetWings, array(
 	array('character_id' => 90000001, 'role' => 'fleet_commander', 'wing_id' => -1, 'squad_id' => -1, 'ship_type_id' => 17740, 'solar_system_id' => 30000142, 'join_time' => '2026-12-06T10:00:00Z', 'takes_fleet_warp' => true),
 	array('character_id' => 90000005, 'role' => 'squad_commander', 'wing_id' => 2001, 'squad_id' => 3001, 'ship_type_id' => 11987, 'solar_system_id' => 30000142, 'station_id' => 60003760),
 	array('character_id' => 90000009, 'role' => 'squad_member', 'wing_id' => 2001, 'squad_id' => 3002, 'solar_system_id' => 31000005),
-), array(90000001 => 'Boss Man', 90000005 => 'Pilot B', 17740 => 'Vindicator', 11987 => 'Guardian'));
+), array(90000001 => 'Boss Man', 90000005 => 'Pilot B', 17740 => 'Vindicator', 11987 => 'Guardian'), array(17740 => 'Battleship', 11987 => 'Logistics'));
 check($snap['fleetID'] === '1234567890123' && $snap['bossName'] === 'Boss Man', 'snapshot fleet and boss');
 check($snap['wings'][0]['id'] === 2001 && $snap['wings'][0]['squads'][0]['id'] === 3001, 'snapshot wings and squads in creation order');
 check($snap['members'][0]['name'] === '90000009' && $snap['members'][1]['name'] === 'Boss Man', 'unknown names fall back to the ID; sorted by name');
@@ -108,6 +108,21 @@ $ft = tp_fleet_template_from_snapshot($snap, 'Tonight');
 check($ft['name'] === 'Tonight' && $ft['commander']['characterID'] === 90000001, 'template from a fleet: name and commander');
 check($ft['wings'][0]['squads'][0]['commander']['name'] === 'Pilot B' && $ft['wings'][0]['squads'][1]['members'][0]['characterID'] === 90000009, 'template from a fleet: who sits where');
 check(count($ft['wings']) === 2 && $ft['wings'][1]['squads'] === array(), 'template from a fleet keeps empty wings');
+check($boss['shipRole'] === 'dps' && $boss['shipGroup'] === 'Battleship' && $snap['members'][2]['shipRole'] === 'logi', 'snapshot members carry ship group and role');
+check($snap['members'][0]['shipRole'] === 'unknown', 'no ship is an unknown role');
+check($ft['ships'] === array('Vindicator') && $ft['wings'][0]['squads'][0]['ships'] === array('Guardian') && $ft['wings'][0]['squads'][1]['ships'] === array(), 'hulls flown now become the doctrine', json_encode(array($ft['ships'], $ft['wings'][0]['squads'])));
+
+// --- Roles and doctrine ships ---
+check(tp_fleet_role_for_group('Logistics') === 'logi' && tp_fleet_role_for_group('Force Auxiliary') === 'logi', 'logistics hulls');
+check(tp_fleet_role_for_group('Heavy Interdiction Cruiser') === 'tackle' && tp_fleet_role_for_group('Interceptor') === 'tackle', 'tackle hulls');
+check(tp_fleet_role_for_group('Force Recon Ship') === 'ewar' && tp_fleet_role_for_group('Command Ship') === 'links' && tp_fleet_role_for_group('Covert Ops') === 'scout', 'ewar, links, scout');
+check(tp_fleet_role_for_group('Battleship') === 'dps' && tp_fleet_role_for_group('Heavy Assault Cruiser') === 'dps' && tp_fleet_role_for_group('Marauder') === 'dps', 'damage hulls');
+check(tp_fleet_role_for_group('Dreadnought') === 'capital' && tp_fleet_role_for_group('Capsule') === 'pod' && tp_fleet_role_for_group('Freighter') === 'support', 'capitals, pods, support');
+check(tp_fleet_role_for_group(null) === 'unknown' && tp_fleet_role_for_group('Space Llama') === 'unknown', 'unknown groups');
+check(tp_fleet_ships(array(' Guardian ', 'guardian', 'Kronos', 5, '')) === array('Guardian', 'Kronos'), 'doctrine ship list cleaned and deduplicated');
+$dt = tp_fleet_template_normalize(array('ships' => array('Damnation'), 'wings' => array(array('squads' => array(array('ships' => array('Guardian', 'Oneiros')))))));
+check($dt['ships'] === array('Damnation') && $dt['wings'][0]['squads'][0]['ships'] === array('Guardian', 'Oneiros'), 'template keeps fleet and squad ship lists');
+check(tp_fleet_template_normalize(array('wings' => array(array('squads' => array(array())))))['wings'][0]['squads'][0]['ships'] === array(), 'no ship list is an empty one');
 
 // --- Token scopes ---
 $jwt = 'x.' . rtrim(strtr(base64_encode(json_encode(array('scp' => array('esi-fleets.read_fleet.v1', 'esi-location.read_location.v1')))), '+/', '-_'), '=') . '.y';
