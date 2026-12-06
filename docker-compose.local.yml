@@ -40,7 +40,7 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  # Runs the scheduled jobs from crontab-tw.txt: account_update every 3 minutes,
+  # Runs the scheduled jobs from crontab-tw.txt: account_update and structures every 3 minutes,
   # system_activity every hour, and the system_activity prune once a day.
   cron:
     build: .docker/php-fpm
@@ -57,6 +57,7 @@ services:
         last_day=""
         while true; do
           php account_update.cron.php || echo "account_update failed"
+          php structures.cron.php || echo "structures failed"
           hour=$$(date -u +%Y%m%d%H)
           day=$$(date -u +%Y%m%d)
           if [ "$$hour" != "$$last_hour" ]; then

@@ -21,6 +21,7 @@ x-app-env: &app-env
   EVE_SSO_SECRET: ${EVE_SSO_SECRET:?Set EVE_SSO_SECRET in .env}
   EVE_SSO_REDIRECT: https://${TRIPWIRE_DOMAIN}/index.php?mode=sso
   ENABLE_SEARCH_SCOPE: ${ENABLE_SEARCH_SCOPE:-true}
+  ENABLE_STRUCTURE_SCOPES: ${ENABLE_STRUCTURE_SCOPES:-false}
   USER_AGENT: ${USER_AGENT:?Set USER_AGENT in .env}
   MYSQL_USER: ${MYSQL_USER:-tripwire}
   MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
@@ -62,7 +63,7 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  # Scheduled jobs from crontab-tw.txt: account_update every 3 minutes,
+  # Scheduled jobs from crontab-tw.txt: account_update and structures every 3 minutes,
   # system_activity every hour, the system_activity prune once a day.
   cron:
     build: .docker/php-fpm
@@ -79,6 +80,7 @@ services:
         last_day=""
         while true; do
           php account_update.cron.php || echo "account_update failed"
+          php structures.cron.php || echo "structures failed"
           hour=$$(date -u +%Y%m%d%H)
           day=$$(date -u +%Y%m%d)
           if [ "$$hour" != "$$last_hour" ]; then

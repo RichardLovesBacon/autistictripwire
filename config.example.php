@@ -30,6 +30,13 @@ define('EVE_SSO_REDIRECT', 'https://yourdomain/index.php?mode=sso');
 // value can be changed from 'false' to 'true'.
 define('ENABLE_SEARCH_SCOPE', true);
 
+// Structure timers (the Structures panel). Adds esi-corporations.read_structures.v1
+// and esi-characters.read_notifications.v1 to the scopes asked for when a
+// character is added for tracking. Add both scopes to your EVE application
+// first, or SSO refuses the login. Characters added before this was turned on
+// must be removed and added again.
+define('ENABLE_STRUCTURE_SCOPES', false);
+
 // Optional third-party integrations. These are disabled by default so a new
 // installation does not contact Google Analytics or PayPal merely because the
 // corresponding include files are present.

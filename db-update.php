@@ -91,6 +91,64 @@ $db_update_diffs = [
 			PRIMARY KEY (`maskID`, `systemID`),
 			KEY `time` (`time`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// Corporation structures shared with a mask (structures.inc.php, structures.cron.php).
+		// A source is an ESI character and the mask its user is on; a mask sees the
+		// structures and events of every corporation its sources belong to.
+		['name' => 'structure sources', 'diff' => 'CREATE TABLE if not exists `structure_sources` (
+			`characterID` int NOT NULL,
+			`userID` int NOT NULL,
+			`characterName` varchar(100) NULL,
+			`maskID` decimal(12,1) NOT NULL,
+			`corporationID` int NULL,
+			`corporationName` varchar(100) NULL,
+			`status` varchar(16) NULL,
+			`message` varchar(255) NULL,
+			`structuresMsg` varchar(255) NULL,
+			`notificationsMsg` varchar(255) NULL,
+			`structuresAt` int NOT NULL DEFAULT 0,
+			`notificationsAt` int NOT NULL DEFAULT 0,
+			`lastNotificationID` bigint NOT NULL DEFAULT 0,
+			PRIMARY KEY (`characterID`),
+			KEY `maskID` (`maskID`),
+			KEY `corporationID` (`corporationID`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		['name' => 'structures', 'diff' => 'CREATE TABLE if not exists `structures` (
+			`structureID` bigint NOT NULL,
+			`corporationID` int NOT NULL,
+			`name` varchar(200) NULL,
+			`typeID` int NULL,
+			`systemID` int NULL,
+			`state` varchar(40) NULL,
+			`stateTimerStart` int NULL,
+			`stateTimerEnd` int NULL,
+			`fuelExpires` int NULL,
+			`unanchorsAt` int NULL,
+			`reinforceHour` tinyint NULL,
+			`nextReinforceHour` tinyint NULL,
+			`nextReinforceApply` int NULL,
+			`services` text NULL,
+			`fetchedAt` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`structureID`),
+			KEY `corporationID` (`corporationID`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		['name' => 'structure events', 'diff' => 'CREATE TABLE if not exists `structure_events` (
+			`id` int NOT NULL AUTO_INCREMENT,
+			`corporationID` int NOT NULL,
+			`dedupe` char(40) NOT NULL,
+			`notificationType` varchar(64) NOT NULL,
+			`structureID` bigint NULL,
+			`systemID` int NULL,
+			`typeID` int NULL,
+			`locationID` int NULL,
+			`eventTime` int NOT NULL,
+			`timerEnd` int NULL,
+			`data` text NULL,
+			`dismissed` tinyint NOT NULL DEFAULT 0,
+			`created` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`id`),
+			UNIQUE KEY `corp_dedupe` (`corporationID`, `dedupe`),
+			KEY `eventTime` (`eventTime`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time

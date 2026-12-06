@@ -35,6 +35,8 @@
   esi-location.read_online.v1
   esi-characters.read_titles.v1
   esi-search.search_structures.v1
+  esi-corporations.read_structures.v1 (optional, structure timers)
+  esi-characters.read_notifications.v1 (optional, structure timers)
 - Settings go in the `config.php` file
 - Modify your web server to serve Tripwire from the `tripwire/public` folder so the files like `config.php` and `db.inc.php` are not accessible via URL
 - Setup a CRON or schedule for `system_activity.cron.php` to run at the top of every hour. CRON: `0 * * * * php /dir/to/system_activity.cron.php`
@@ -68,6 +70,23 @@ Two panels in the main view, **Intel** and **Price check** (below the chain map 
 - **Price check**: paste items (inventory, container, contract, cargo scan, EFT fit, or `Item x 5` lines) and get sell, buy and split values at Jita, Amarr, Dodixie, Rens or Hek from Fuzzwork market data, with ESI average prices for anything not traded at the hub.
 
 All third-party calls go out from PHP (`thirdparty.inc.php`) with the `USER_AGENT` from `config.php`, gzip, and a disk cache in `cache/thirdparty/`. zKillboard requests from the whole install are serialised and spaced at least a second apart, stats are cached for an hour, and a 429 from zKillboard pauses lookups for a minute. Put contact details in `USER_AGENT` (zKillboard and ESI both ask for them).
+
+### Structure timers
+
+The **Structures** panel shows, for the corporations of the tracked characters on your mask: every reinforcement timer counting down (with EVE time), structure alerts (under attack with shield/armor/hull and who, lost shields/armor, destroyed, low fuel, services offline, customs office and control tower attacks, sov reinforcements, moon extractions), and each structure's state, fuel left, reinforce hour and services. Everyone on the mask sees it; a new "under attack" alert pops up a red notice for anyone with Tripwire open. Alerts can be cleared for the whole mask with the × on each row.
+
+How it works: `structures.cron.php` (every 3 minutes, from `crontab-tw.txt` and the Docker `cron` container) reads ESI with the tokens of tracked characters (Characters > Add):
+
+- `GET /corporations/{id}/structures/` (scope `esi-corporations.read_structures.v1`): state, reinforce timer, fuel, reinforce hour, services. The character needs the **Station Manager** role in game (Directors have it). ESI refreshes it once an hour per character.
+- `GET /characters/{id}/notifications/` (scope `esi-characters.read_notifications.v1`): the alerts and their timers, about 10 minutes behind. Characters receive structure notifications according to their corp roles, so use a director or station manager.
+
+Each tracked character shares with the mask its user has open (the `structure_sources` table). There is no alliance-wide ESI endpoint: for alliance coverage, track one character with roles in each corp. More characters in the same corp give fresher data. The footer of the panel says which characters are being read and why any are not (missing scope, missing role, NPC corp, refused token).
+
+To turn it on:
+
+1. Add `esi-corporations.read_structures.v1` and `esi-characters.read_notifications.v1` to your EVE application at https://developers.eveonline.com/applications.
+2. Set `ENABLE_STRUCTURE_SCOPES` to true: `ENABLE_STRUCTURE_SCOPES=true` in `.env` for Docker, or `define('ENABLE_STRUCTURE_SCOPES', true);` in `config.php`. A `config.php` created by an earlier Docker start doesn't have the line: add it, or delete `config.php` so the next start recreates it from `.env`.
+3. Reload Tripwire once (creates the tables), then remove and re-add the characters you want read, so their tokens carry the new scopes.
 
 ### Setup guide for Docker  
 

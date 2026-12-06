@@ -22,6 +22,10 @@
 # ESI account and character tracking refresh.
 */3 * * * * docker exec -t php-fpm php /opt/app/account_update.cron.php >> /tmp/tw-account.log 2>&1
 
+# Corporation structures and structure notifications (Structures panel). Needs
+# ENABLE_STRUCTURE_SCOPES and the two structure scopes on the EVE application.
+*/3 * * * * docker exec -t php-fpm php /opt/app/structures.cron.php >> /tmp/tw-structures.log 2>&1
+
 # Retention sweep for system_activity. The collector writes ~4,900 rows an
 # hour and nothing else deletes from that table, so it grows by ~43 million
 # rows a year while the graph can only ever read the last 169 hours of it.
