@@ -59,10 +59,10 @@ On first start the `db-seed` container loads the schema, `config.php` and `db.in
 
 ### Pilot intel and price check
 
-Two standalone pages, linked from the top bar as **Intel** and **Price check** (log in first):
+Two panels in the main view, **Intel** and **Price check** (below the chain map by default; move or resize them with "Customize layout"). The ↗ in each panel's header opens the same tool as its own page, `intel.php` / `appraisal.php`, handy on a second monitor:
 
-- `intel.php`: paste pilots copied from Local, the overview, a fleet window or chat. Names are resolved with ESI, a ship on the same line is paired with its pilot, and each pilot's zKillboard record (danger, kills, losses, solo, gang, kills in the past 7 days, most-flown ships) fills in.
-- `appraisal.php`: paste items (inventory, container, contract, cargo scan, EFT fit, or `Item x 5` lines) and get sell, buy and split values at Jita, Amarr, Dodixie, Rens or Hek from Fuzzwork market data, with ESI average prices for anything not traded at the hub.
+- **Intel**: paste pilots copied from Local, the overview, a fleet window or chat. Names are resolved with ESI, a ship on the same line is paired with its pilot, and each pilot's zKillboard record (danger, kills, losses, solo, gang, kills in the past 7 days, most-flown ships) fills in.
+- **Price check**: paste items (inventory, container, contract, cargo scan, EFT fit, or `Item x 5` lines) and get sell, buy and split values at Jita, Amarr, Dodixie, Rens or Hek from Fuzzwork market data, with ESI average prices for anything not traded at the hub.
 
 All third-party calls go out from PHP (`thirdparty.inc.php`) with the `USER_AGENT` from `config.php`, gzip, and a disk cache in `cache/thirdparty/`. zKillboard requests from the whole install are serialised and spaced at least a second apart, stats are cached for an hour, and a 429 from zKillboard pauses lookups for a minute. Put contact details in `USER_AGENT` (zKillboard and ESI both ask for them).
 
