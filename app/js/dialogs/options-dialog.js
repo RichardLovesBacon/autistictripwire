@@ -25,6 +25,12 @@ $(".options").click(function(e) {
 				options.chain.gridlines = 'true' == $("#dialog-options input[name=gridlines]:checked").val();
 				options.chain.aura = 'true' == $("#dialog-options input[name=aura]:checked").val();
 				options.chain.scrollWithoutCtrl = 'true' == $("#dialog-options input[name=scrollWithoutCtrl]:checked").val();
+				options.chain.killFeed = options.chain.killFeed || {};
+				options.chain.killFeed.badges = 'true' == $("#dialog-options input[name=killFeedBadges]:checked").val();
+				options.chain.killFeed.alerts = 'true' == $("#dialog-options input[name=killFeedAlerts]:checked").val();
+				// Desktop notifications for kills while the tab is in the background.
+				if (options.chain.killFeed.alerts && typeof Notification !== "undefined" && Notification.permission === "default") { Notification.requestPermission(); }
+				if (tripwire.liveKills) { tripwire.liveKills.render(); }
 
 				options.chain.nodeSpacing.x = $("#dialog-options #node-spacing-x-slider").slider("value");
 				options.chain.nodeSpacing.y = $("#dialog-options #node-spacing-y-slider").slider("value");
@@ -105,6 +111,9 @@ $(".options").click(function(e) {
 			$("#dialog-options input[name='gridlines'][value='"+options.chain.gridlines+"']").prop("checked", true);
 			$("#dialog-options input[name='aura'][value='"+options.chain.aura+"']").prop("checked", true);
 			$("#dialog-options input[name='scrollWithoutCtrl'][value='"+options.chain.scrollWithoutCtrl+"']").prop("checked", true);
+			var killFeed = options.chain.killFeed || {};
+			$("#dialog-options input[name='killFeedBadges'][value='"+(killFeed.badges !== false)+"']").prop("checked", true);
+			$("#dialog-options input[name='killFeedAlerts'][value='"+(killFeed.alerts !== false)+"']").prop("checked", true);
 			$("#dialog-options #node-spacing-x-slider").slider("value", options.chain.nodeSpacing.x);
 			$("#dialog-options #node-spacing-y-slider").slider("value", options.chain.nodeSpacing.y);
 			$("#dialog-options #node-spacing-line-weight-slider").slider("value", options.chain.lineWeight);

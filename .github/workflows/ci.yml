@@ -61,3 +61,5 @@ jobs:
         run: php tests/php/structures.test.php
       - name: Route danger and cargo
         run: php tests/php/route.test.php
+      - name: Live kill feed (R2Z2 reader, stored kills, camp verdicts)
+        run: php tests/php/killfeed.test.php
