@@ -19,7 +19,7 @@ a:hover { text-decoration: underline; }
 .tp-bar nav a { margin-right: 16px; color: var(--muted); }
 .tp-bar nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
 .tp-main { padding: 16px; max-width: 1400px; }
-.tp-input label { display: block; margin-bottom: 6px; color: var(--muted); }
+.tp-tool > label { display: block; margin-bottom: 6px; color: var(--muted); }
 textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 8px; font: 12px/1.4 Consolas, monospace; resize: vertical; }
 .tp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 8px 0 16px; }
 .tp-actions label.tp-check { display: inline; margin: 0; }

@@ -1,0 +1,47 @@
+/* Intel and Price check panels in the main view (markup from
+   tools-page.inc.php, behaviour from public/js/tools/). Uses the app's theme
+   tokens so both themes work. The standalone pages use tools.css instead. */
+.gridWidget .tp-tool { font-size: 11px; color: var(--n-800); }
+.gridWidget .tp-tool .hidden { display: none !important; }
+.gridWidget .tp-tool textarea {
+	width: 100%; box-sizing: border-box; resize: vertical;
+	background: var(--n-050); color: var(--n-800); border: 1px solid var(--n-300);
+	padding: 4px; font: 11px/1.3 Consolas, monospace;
+}
+.gridWidget .tp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 6px; }
+.gridWidget .tp-tool button {
+	background: var(--n-200); color: var(--n-880); border: 1px solid var(--n-400);
+	padding: 2px 10px; cursor: pointer; font: inherit;
+}
+.gridWidget .tp-tool button:hover { background: var(--n-250); }
+.gridWidget .tp-tool button:disabled { opacity: .5; cursor: default; }
+.gridWidget .tp-tool select { background: var(--n-050); color: var(--n-800); border: 1px solid var(--n-300); font: inherit; }
+.gridWidget .tp-check { white-space: nowrap; color: var(--n-600); }
+.gridWidget .tp-status { color: var(--n-600); }
+.gridWidget .tp-table { width: 100%; border-collapse: collapse; }
+.gridWidget .tp-table th, .gridWidget .tp-table td { padding: 2px 4px; border-bottom: 1px solid var(--n-200); text-align: left; vertical-align: middle; }
+.gridWidget .tp-table th { color: var(--n-600); font-weight: normal; white-space: nowrap; position: sticky; top: 0; background: var(--n-020); }
+.gridWidget .tp-table th[data-sort] { cursor: pointer; }
+.gridWidget .tp-table th[data-sort]:hover { color: var(--n-880); }
+.gridWidget .tp-table .num { text-align: right; white-space: nowrap; }
+.gridWidget .tp-table a { color: var(--data-link, var(--n-880)); }
+.gridWidget .tp-pilot { white-space: nowrap; }
+.gridWidget .tp-tool img { width: 20px; height: 20px; vertical-align: middle; margin-right: 4px; }
+.gridWidget .tp-ships .tp-ship { display: inline-block; margin-right: 6px; white-space: nowrap; }
+.gridWidget .tp-ok { color: var(--data-good); }
+.gridWidget .tp-warn { color: var(--data-warn); }
+.gridWidget .tp-bad { color: var(--data-danger); }
+.gridWidget .tp-muted { color: var(--n-550); }
+.gridWidget .tp-foot { color: var(--n-550); font-size: 10px; margin: 4px 0 0; }
+.gridWidget .tp-totals { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 6px; font-size: 12px; align-items: flex-end; }
+.gridWidget .tp-totals b { display: block; font-size: 10px; color: var(--n-600); font-weight: normal; }
+.gridWidget .tp-unmatched { color: var(--data-warn); white-space: pre-wrap; font: 11px Consolas, monospace; }
+.gridWidget .tp-popout { color: var(--n-600); text-decoration: none; font-size: 1.2em; }
+.gridWidget .tp-popout:hover { color: var(--n-880); }
+/* The app styles table cells and spans; keep the tools' figures readable. */
+.gridWidget .tp-table td, .gridWidget .tp-totals > span > span { color: var(--n-850); }
+.gridWidget .tp-table td.tp-ok { color: var(--data-good); }
+.gridWidget .tp-table td.tp-warn { color: var(--data-warn); }
+.gridWidget .tp-table td.tp-bad { color: var(--data-danger); }
+.gridWidget .tp-table td.tp-muted, .gridWidget .tp-table td .tp-muted { color: var(--n-550); }
+.gridWidget .tp-table td a { font-weight: normal; }
