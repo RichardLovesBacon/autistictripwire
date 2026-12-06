@@ -12,7 +12,7 @@ tripwire.deleteSig = function(key) {
     var removeRow = function() {
         $(tr).find('span[data-age]').countdown("destroy");
         $(tr).remove();
-        $("#sigTable").trigger("update");
+        resortSigTable();
     };
 
     if (document.hidden) {

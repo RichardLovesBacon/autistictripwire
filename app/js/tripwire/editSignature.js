@@ -37,7 +37,7 @@ tripwire.editSig = function(edit, disabled) {
     $("#sigTable tr[data-id='"+edit.id+"']").find('span[data-age]').countdown("destroy");
     $("#sigTable tr[data-id='"+edit.id+"']").replaceWith(tr);
 
-    $("#sigTable").trigger("update");
+    resortSigTable();
     // Update counter
     if (wormhole.life == "critical") {
         $(tr).find('span[data-age]').countdown({until: moment.utc(edit.lifeLeft).toDate(), onExpiry: this.pastEOL, alwaysExpire: true, compact: true, format: this.ageFormat, serverSync: this.serverTime.getTime})

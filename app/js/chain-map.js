@@ -305,6 +305,9 @@ var chain = new function() {
 				}				
 			};
 
+			// Collect this system's outgoing links first, so they can be laid out
+			// left to right in signature ID order (matching the signatures table)
+			const candidates = [];
 			for (var x in chainData) {
 				var wormhole = chainData[x];				
 				if ($.inArray(wormhole.id, usedLinks) == -1) {
@@ -326,7 +329,19 @@ var chain = new function() {
 						parent = sig2; child = sig1;
 						childType = sig2Type; parentType = sig1Type;
 					} else { continue; }
-					
+
+					candidates.push({ wormhole: wormhole, parent: parent, child: child, parentType: parentType, childType: childType });
+				}
+			}
+
+			candidates.sort(function(a, b) { return compareSignatureIDs(a.parent.signatureID, b.parent.signatureID); });
+
+			for (var ci = 0; ci < candidates.length; ci++) {
+				var wormhole = candidates[ci].wormhole,
+					parent = candidates[ci].parent, child = candidates[ci].child,
+					parentType = candidates[ci].parentType, childType = candidates[ci].childType;
+				// a link can only be added once, even if it was a candidate twice
+				if ($.inArray(wormhole.id, usedLinks) == -1) {
 					var node = {};
 					node.id = wormhole.id;
 					node.life = wormhole.life;
