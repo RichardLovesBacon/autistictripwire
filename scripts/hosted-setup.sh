@@ -57,7 +57,15 @@ DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN%%/*}"
 echo
 echo "Create an EVE application at https://developers.eveonline.com/applications"
 echo "  Callback URL: https://${DOMAIN}/index.php?mode=sso"
-echo "  Scopes: see HOSTING.md"
+echo "  Scopes (all of them; HOSTING.md step 4 says what each is for):"
+for scope in esi-location.read_location.v1 esi-location.read_ship_type.v1 \
+    esi-location.read_online.v1 esi-ui.open_window.v1 esi-ui.write_waypoint.v1 \
+    esi-search.search_structures.v1 esi-characters.read_corporation_roles.v1 \
+    esi-characters.read_titles.v1 esi-corporations.read_structures.v1 \
+    esi-characters.read_notifications.v1 esi-fleets.read_fleet.v1 \
+    esi-fleets.write_fleet.v1 esi-assets.read_assets.v1; do
+  echo "    $scope"
+done
 ask SSO_CLIENT "EVE application Client ID"
 ask SSO_SECRET "EVE application Secret Key"
 ask CONTACT "Your contact for CCP/zKillboard (character name, Discord or email)"
@@ -88,6 +96,8 @@ TS_HOSTNAME=${TS_NAME}
 
 BACKUP_KEEP_DAYS=14
 LOCAL_PORT=8080
+KILLFEED_KEEP_HOURS=24
+SDE_AUTO_REFRESH=true
 ENV
 
 echo
