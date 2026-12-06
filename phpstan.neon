@@ -1,0 +1,33 @@
+# PHPStan static analysis for the PHP backend. Runs in CI on every push and PR
+# (.github/workflows/phpstan.yml). Run locally with: phpstan analyse
+#
+# Level 0 is the starting point for this legacy codebase: it catches calls to
+# unknown functions/classes/methods, wrong argument counts and similar outright
+# bugs. Raise the level once the code is clean at the current one.
+parameters:
+    level: 0
+    paths:
+        - .
+    excludePaths:
+        analyseAndScan:
+            - vendor/*
+            - node_modules/*
+            - .docker/*
+            - e2e/*
+            - test-results/*
+            - playwright-report/*
+    # config.php is gitignored per install (CI copies the example in); the example
+    # defines the same constants, so PHPStan can resolve them.
+    bootstrapFiles:
+        - config.example.php
+    ignoreErrors:
+        # Only ever included from public/*.php, so "../config.php" resolves
+        # against the working directory at runtime, not this file's location.
+        -
+            identifier: requireOnce.fileNotFound
+            path: ping.inc.php
+        # Legacy upstream script: api.class.php has never existed in this repo,
+        # so this tool cannot run as-is. Kept for reference; fix or remove later.
+        -
+            identifiers: [require.fileNotFound, class.notFound]
+            path: tools/api_pull.php
