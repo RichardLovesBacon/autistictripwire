@@ -574,6 +574,7 @@ var chain = new function() {
 			const collapsedSystems = options.chain.tabs[options.chain.active] ? (options.chain.tabs[options.chain.active].collapsed || []) : [];
 
 			this.renderer.draw(this.data.map, this.data.lines, collapsedSystems); // 150ms
+			if (tripwire.chainIntel) { tripwire.chainIntel.render(); } // intel badges (chain-intel.js)
 			//this.map.draw(this.newView(data.map), this.options); // 150ms
 
 //			this.renderer.lines(data); // 300ms
@@ -662,6 +663,8 @@ var chain = new function() {
 		chain.occupied(chain.data.occupied);
 
 		chain.flares(chain.data.flares);
+
+		if (tripwire.chainIntel) { tripwire.chainIntel.render(); }
 
 		chain.grid();
 

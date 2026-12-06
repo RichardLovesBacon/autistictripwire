@@ -18,10 +18,11 @@ const tracking = {
 		if(charOptions.show) { $clone.find('.show').addClass('active'); }
 		if(charOptions.showShip) { $clone.find('.show-ship').addClass('active'); }
 		if(charOptions.group) { $clone.find('.group').addClass('active'); $clone.addClass('grouped'); }
+		if(charOptions.scout) { $clone.find('.scout').addClass('active'); }
 		
 		return $clone;
 	},
-	defaultCharacterOptions: { show: true, showShip: true, group: true },
+	defaultCharacterOptions: { show: true, showShip: true, group: true, scout: false },
 
 	/** A character's options with defaults filled in (older saved options have no `group` key) */
 	characterOptions: function(characterID) {
@@ -112,6 +113,15 @@ $("#track").on("click", ".tracking-clone i.interactable", function(e) {
 	options.tracking.characterOptions[characterID] = tracking.characterOptions(characterID);
 	options.tracking.characterOptions[characterID][elem.dataset.property] = !wasActive;
 	if (elem.dataset.property === 'group') { $(container).toggleClass('grouped', !wasActive); }
+	// One scout at a time: flagging this character unflags the others.
+	if (elem.dataset.property === 'scout' && !wasActive) {
+		for (const otherID in options.tracking.characterOptions) {
+			if (otherID !== characterID && options.tracking.characterOptions[otherID].scout) {
+				options.tracking.characterOptions[otherID] = Object.assign({}, options.tracking.characterOptions[otherID], { scout: false });
+			}
+		}
+		$("#tracking .tracking-clone").not(container).find(".scout").removeClass("active");
+	}
 	options.save();
 	set_tracking_text();
 	if (tripwire.esi.characters[characterID]) { tripwire.esi.updateTracking(tripwire.esi.characters[characterID]); }

@@ -84,6 +84,7 @@ $system = $_REQUEST['system'] ?? '';
 																<i data-icon="eye" class="show interactable" data-property="show" data-tooltip="Visible on chain"></i>
 																<i data-icon="prop-mod" class="show-ship interactable" data-property="showShip" data-tooltip="Ship shown on chain"></i>
 																<i data-icon="follow" class="group interactable" data-property="group" data-tooltip="Tracked: included in group Set Destination / Add Waypoint, and its jumps are automapped"></i>
+																<i data-icon="search" class="scout interactable" data-property="scout" data-tooltip="Scout: pilots pasted into the Intel pane are pinned to this character's system on the chain map"></i>
 															</span>
 														</td>
 														<td class="name text">&nbsp;</td>

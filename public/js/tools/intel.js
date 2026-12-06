@@ -134,10 +134,37 @@ window.tpIntel = (function() {
 			});
 		});
 
+		// Hand results to the chain map (chain-intel.js) when the page has one.
+		function publish(ctx) {
+			var hooks = window.tpIntelHooks;
+			if (!ctx || !hooks || !hooks.result) { return; }
+			hooks.result(ctx, rows.map(function(r) {
+				return { id: r.p.id, name: r.p.name, ships: r.p.ships, corporation: r.p.corporation, alliance: r.p.alliance, stats: r.stats, profile: r.profile || null };
+			}));
+		}
+
+		// Rows from pilots with known stats/profile, no requests.
+		function showRows(pilots) {
+			run++;
+			tbody.textContent = "";
+			rows = pilots.map(function(p) {
+				var r = { p: p, tr: pilotRow(p), stats: null };
+				tbody.appendChild(r.tr);
+				if (p.stats) { fillStats(r, p.stats); }
+				if (p.profile) { fillProfile(r, p.profile); }
+				return r;
+			});
+			table.classList.toggle("hidden", !rows.length);
+			resort();
+		}
+
 		function lookUp() {
 			var text = paste.value.trim();
 			if (!text) { return; }
 			var mine = ++run;
+			var pin = window.tpIntelHooks && window.tpIntelHooks.start ? window.tpIntelHooks.start() : null;
+			var ctx = pin && pin.context ? Object.assign({ at: Date.now() }, pin.context) : null;
+			var pinNote = pin && pin.note ? " " + pin.note : "";
 			status.textContent = "Resolving names…";
 			go.disabled = true;
 			T.json("intel_api.php?action=resolve", { text: text }).then(function(data) {
@@ -146,6 +173,7 @@ window.tpIntel = (function() {
 				rows = data.pilots.map(function(p) { var r = { p: p, tr: pilotRow(p), stats: null }; tbody.appendChild(r.tr); return r; });
 				table.classList.toggle("hidden", !rows.length);
 				if (!rows.length) { status.textContent = "No pilot names found in that paste."; return; }
+				publish(ctx);
 				var note = data.pilots.length >= data.max ? " (first " + data.max + " only)" : "";
 				var done = 0;
 				status.textContent = rows.length + " pilots" + note + ". Loading zKillboard…";
@@ -169,7 +197,8 @@ window.tpIntel = (function() {
 				}, Promise.resolve()).then(function() {
 					if (mine !== run) { return; }
 					resort();
-					if (deep && !deep.checked) { status.textContent = rows.length + " pilots" + note + "."; return; }
+					publish(ctx);
+					if (deep && !deep.checked) { status.textContent = rows.length + " pilots" + note + "." + pinNote; return; }
 					// Second pass, slower: tags and who they fly with.
 					var deepDone = 0;
 					return rows.filter(function(r) { return r.stats && r.stats.known; }).reduce(function(chain, r, i, list) {
@@ -183,7 +212,9 @@ window.tpIntel = (function() {
 							}).then(function() { deepDone++; });
 						});
 					}, Promise.resolve()).then(function() {
-						if (mine === run) { status.textContent = rows.length + " pilots" + note + "."; }
+						if (mine !== run) { return; }
+						publish(ctx);
+						status.textContent = rows.length + " pilots" + note + "." + pinNote;
 					});
 				});
 			}).catch(function(err) {
@@ -193,9 +224,26 @@ window.tpIntel = (function() {
 
 		go.addEventListener("click", lookUp);
 		T.onPaste(paste, auto, lookUp);
+
+		instances.push({
+			root: root,
+			// Show intel saved earlier (from a chain map badge).
+			show: function(entry) {
+				showRows(entry.pilots || []);
+				var mins = Math.max(0, Math.round((Date.now() - entry.at) / 60000));
+				status.textContent = (entry.pilots || []).length + " pilots in " + (entry.systemName || "?") + ", pasted " + (mins < 1 ? "just now" : mins + "m ago") + (entry.scout ? " by " + entry.scout : "") + ".";
+				root.scrollIntoView && root.scrollIntoView({ block: "nearest" });
+			}
+		});
+	}
+
+	var instances = [];
+	function show(entry) {
+		var target = instances.filter(function(i) { return document.body.contains(i.root); })[0];
+		if (target) { target.show(entry); }
 	}
 
 	function mountAll() { document.querySelectorAll("[data-tp-intel]").forEach(mount); }
 	if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", mountAll); } else { mountAll(); }
-	return { mount: mount };
+	return { mount: mount, show: show };
 })();
