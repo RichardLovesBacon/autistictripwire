@@ -51,6 +51,7 @@ function tp_intel_markup($panel = false) {
 	<div class="tp-actions">
 		<button class="tp-intel-go" type="button">Look up</button>
 		<label class="tp-check"><input type="checkbox" class="tp-intel-auto" checked> Look up on paste</label>
+		<label class="tp-check" title="Reads each pilot's recent killmails for tags (cyno, bait?, black ops...) and the corps/alliances they fly with. Slower: two zKillboard calls per pilot."><input type="checkbox" class="tp-intel-deep" checked> Tags &amp; flies with</label>
 		<span class="tp-intel-status tp-status" role="status"></span>
 	</div>
 	<table class="tp-intel-table tp-table hidden">
@@ -58,6 +59,7 @@ function tp_intel_markup($panel = false) {
 			<th data-sort="name">Pilot</th>
 			<th>Seen in</th>
 			<th data-sort="corp">Corp / Alliance</th>
+			<th title="Corps and alliances most often on the same kills, from recent killmails. Highlighted: not the pilot's current corp/alliance">Flies with</th>
 			<th data-sort="danger" class="num" title="zKillboard danger ratio: share of ISK destroyed vs lost">Danger</th>
 			<th data-sort="kills" class="num">Kills</th>
 			<th data-sort="losses" class="num">Losses</th>

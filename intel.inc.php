@@ -134,3 +134,180 @@ function tp_intel_summarise_stats($stats) {
 		'secStatus' => isset($s['info']['secStatus']) ? round((float) $s['info']['secStatus'], 1) : null,
 	);
 }
+
+// ---------------------------------------------------------------------------
+// Deep profile: what a pilot flies, fits and who they fly with, read from
+// their recent killmails. zKillboard doesn't publish labels such as "cyno"
+// or "bait" for characters, so these are derived here, the way intel tools
+// (PySpy and the like) do it.
+
+if (!defined('TP_INTEL_DEEP_KILLS')) define('TP_INTEL_DEEP_KILLS', 30);
+if (!defined('TP_INTEL_DEEP_LOSSES')) define('TP_INTEL_DEEP_LOSSES', 20);
+
+/** Module name patterns found on a pilot's losses => tag. Order matters: first match wins per item. */
+function tp_intel_item_rules() {
+	return array(
+		array('/Covert Cynosural Field Generator/i', 'covert-cyno'),
+		array('/Industrial Cynosural Field Generator/i', 'ind-cyno'),
+		array('/Cynosural Field Generator/i', 'cyno'),
+		array('/Command Burst/i', 'booster'),
+		array('/Warp Disruption Field Generator|Interdiction Sphere Launcher/i', 'bubbler'),
+		array('/Smartbomb/i', 'smartbomb'),
+		array('/Cloaking Device/i', 'cloaky'),
+	);
+}
+
+/** Ship group name => tag, for hulls a pilot was in on kills or losses. */
+function tp_intel_group_rules() {
+	return array(
+		'Black Ops' => 'blops', 'Heavy Interdiction Cruiser' => 'hic', 'Interdictor' => 'dictor',
+		'Logistics' => 'logi', 'Logistics Frigate' => 'logi', 'Force Auxiliary' => 'fax',
+		'Carrier' => 'capital', 'Dreadnought' => 'capital', 'Lancer Dreadnought' => 'capital',
+		'Supercarrier' => 'super', 'Titan' => 'super',
+		'Stealth Bomber' => 'bomber', 'Force Recon Ship' => 'recon', 'Combat Recon Ship' => 'recon',
+		'Command Ship' => 'command', 'Command Destroyer' => 'command', 'Marauder' => 'marauder',
+		'Covert Ops' => 'covops',
+	);
+}
+
+function tp_intel_tag_meta() {
+	return array(
+		'cyno' => array('Cyno', 'bad', 'Lost ships with a cynosural field generator fitted'),
+		'covert-cyno' => array('Covert cyno', 'bad', 'Lost ships with a covert cyno fitted: black ops bridge'),
+		'ind-cyno' => array('Ind cyno', 'warn', 'Lost ships with an industrial cyno fitted'),
+		'bait' => array('Bait?', 'bad', 'Died in fights where they were also on kills within minutes, in the same system: looks like bait. A guess from killmails.'),
+		'booster' => array('Booster', 'warn', 'Fits command bursts'),
+		'bubbler' => array('Bubbles', 'warn', 'Fits warp disruption bubbles'),
+		'smartbomb' => array('Smartbombs', 'warn', 'Fits or kills with smartbombs'),
+		'cloaky' => array('Cloaky', 'warn', 'Fits a cloak'),
+		'blops' => array('Black Ops', 'bad', 'Flies Black Ops battleships'),
+		'hic' => array('HIC', 'warn', 'Flies Heavy Interdiction Cruisers'),
+		'dictor' => array('Dictor', 'warn', 'Flies Interdictors'),
+		'logi' => array('Logi', 'info', 'Flies logistics'),
+		'fax' => array('FAX', 'warn', 'Flies Force Auxiliaries'),
+		'capital' => array('Capitals', 'bad', 'Flies carriers or dreadnoughts'),
+		'super' => array('Supers', 'bad', 'Flies supercarriers or titans'),
+		'bomber' => array('Bomber', 'warn', 'Flies stealth bombers'),
+		'recon' => array('Recon', 'warn', 'Flies recon ships'),
+		'command' => array('Command', 'info', 'Flies command ships or command destroyers'),
+		'marauder' => array('Marauder', 'warn', 'Flies marauders'),
+		'covops' => array('Scout', 'info', 'Flies covert ops frigates'),
+		'awox' => array('Awoxer', 'bad', 'zKillboard marked kills of their own corp/alliance mates (awox)'),
+		'ganker' => array('Ganker', 'warn', 'On highsec ganks (zKillboard "ganked" label)'),
+	);
+}
+
+/**
+ * Build a profile from ESI killmails.
+ *   $kills:  killmails the pilot was an attacker on
+ *   $losses: killmails the pilot was the victim of
+ *   $zkb:    killmail_id => zkb block from zKillboard (labels, awox)
+ *   $names:  typeID => item name (modules, weapons)
+ *   $groups: typeID => group name (ships)
+ */
+function tp_intel_profile($characterID, array $kills, array $losses, array $zkb, array $names, array $groups) {
+	$characterID = (int) $characterID;
+	$counts = array();
+	$hit = function($tag, $kmID) use (&$counts) { $counts[$tag][$kmID] = true; };
+
+	// Modules on losses.
+	foreach ($losses as $id => $km) {
+		$items = isset($km['victim']['items']) && is_array($km['victim']['items']) ? $km['victim']['items'] : array();
+		foreach ($items as $it) {
+			$n = isset($it['item_type_id'], $names[$it['item_type_id']]) ? $names[$it['item_type_id']] : '';
+			if ($n === '') continue;
+			foreach (tp_intel_item_rules() as $rule) {
+				if (preg_match($rule[0], $n)) { $hit($rule[1], $id); break; }
+			}
+		}
+		if (isset($km['victim']['ship_type_id'], $groups[$km['victim']['ship_type_id']])) {
+			$g = $groups[$km['victim']['ship_type_id']];
+			$rules = tp_intel_group_rules();
+			if (isset($rules[$g])) $hit($rules[$g], $id);
+		}
+	}
+
+	// Hulls and weapons on kills, and who else was on them.
+	$attackerTotal = 0;
+	$corpShare = array();
+	$allianceShare = array();
+	$mine = array(); // the pilot's own attacker entry per kill
+	foreach ($kills as $id => $km) {
+		$attackers = isset($km['attackers']) && is_array($km['attackers']) ? $km['attackers'] : array();
+		$attackerTotal += count($attackers);
+		$corps = array();
+		$alliances = array();
+		foreach ($attackers as $a) {
+			$cid = isset($a['character_id']) ? (int) $a['character_id'] : 0;
+			if ($cid === $characterID) { $mine[$id] = $a; continue; }
+			if ($cid <= 0) continue; // NPCs and structures
+			if (!empty($a['corporation_id'])) $corps[(int) $a['corporation_id']] = true;
+			if (!empty($a['alliance_id'])) $alliances[(int) $a['alliance_id']] = true;
+		}
+		foreach ($corps as $c => $_) $corpShare[$c] = (isset($corpShare[$c]) ? $corpShare[$c] : 0) + 1;
+		foreach ($alliances as $a => $_) $allianceShare[$a] = (isset($allianceShare[$a]) ? $allianceShare[$a] : 0) + 1;
+
+		if (isset($mine[$id])) {
+			$a = $mine[$id];
+			if (isset($a['ship_type_id'], $groups[$a['ship_type_id']])) {
+				$rules = tp_intel_group_rules();
+				$g = $groups[$a['ship_type_id']];
+				if (isset($rules[$g])) $hit($rules[$g], $id);
+			}
+			if (isset($a['weapon_type_id'], $names[$a['weapon_type_id']]) && preg_match('/Smartbomb/i', $names[$a['weapon_type_id']])) $hit('smartbomb', $id);
+		}
+		$z = isset($zkb[$id]) ? $zkb[$id] : array();
+		$labels = isset($z['labels']) && is_array($z['labels']) ? $z['labels'] : array();
+		if (!empty($z['awox']) || in_array('awox', $labels, true)) $hit('awox', $id);
+		if (in_array('ganked', $labels, true)) $hit('ganker', $id);
+	}
+
+	// Bait: a loss with a crowd on it, in a system where the pilot was also
+	// on a kill from 20 minutes before to 10 minutes after.
+	foreach ($losses as $id => $km) {
+		$n = isset($km['attackers']) ? count($km['attackers']) : 0;
+		if ($n < 5 || !isset($km['killmail_time'], $km['solar_system_id'])) continue;
+		$t = strtotime($km['killmail_time']);
+		foreach ($kills as $k) {
+			if (!isset($k['killmail_time'], $k['solar_system_id']) || $k['solar_system_id'] !== $km['solar_system_id']) continue;
+			$dt = strtotime($k['killmail_time']) - $t;
+			if ($dt >= -1200 && $dt <= 600) { $hit('bait', $id); break; }
+		}
+	}
+
+	// Rare, telling signals count from one mail; the rest need two.
+	$strong = array('cyno', 'covert-cyno', 'ind-cyno', 'blops', 'super', 'awox');
+	$meta = tp_intel_tag_meta();
+	$tags = array();
+	foreach ($meta as $key => $m) {
+		$n = isset($counts[$key]) ? count($counts[$key]) : 0;
+		if ($n === 0 || ($n < 2 && !in_array($key, $strong, true))) continue;
+		$tags[] = array('key' => $key, 'label' => $m[0], 'level' => $m[1], 'title' => $m[2], 'count' => $n);
+	}
+
+	$top = function(array $share) use ($kills) {
+		arsort($share);
+		$out = array();
+		foreach (array_slice($share, 0, 5, true) as $id => $n) {
+			$out[] = array('id' => (int) $id, 'kills' => $n, 'share' => count($kills) ? round($n / count($kills), 2) : 0);
+		}
+		return $out;
+	};
+	return array(
+		'tags' => $tags,
+		'flyWith' => array('corporations' => $top($corpShare), 'alliances' => $top($allianceShare)),
+		'avgFleet' => count($kills) ? round($attackerTotal / count($kills), 1) : null,
+		'sample' => array('kills' => count($kills), 'losses' => count($losses)),
+	);
+}
+
+/** Newest $n entries of a zKillboard list answer, as killmail_id => zkb. */
+function tp_intel_newest($list, $n) {
+	$out = array();
+	if (!is_array($list)) return $out;
+	foreach ($list as $row) {
+		if (isset($row['killmail_id'], $row['zkb']['hash'])) $out[(int) $row['killmail_id']] = $row['zkb'];
+	}
+	krsort($out); // killmail IDs rise with time
+	return array_slice($out, 0, $n, true);
+}

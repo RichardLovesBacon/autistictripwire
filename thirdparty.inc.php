@@ -219,3 +219,76 @@ function tp_esi_average_prices() {
 	}
 	return $out;
 }
+
+/**
+ * Many GETs at once (curl_multi, at most $parallel in flight), each cached
+ * like tp_http. Returns url => decoded JSON (null on failure).
+ */
+function tp_http_many(array $urls, $ttl, $headers = array(), $parallel = 8) {
+	$out = array();
+	$todo = array();
+	foreach (array_unique($urls) as $url) {
+		$file = tp_cache_dir() . '/' . sha1('GET ' . $url . ' ') . '.json';
+		if (is_file($file) && time() - filemtime($file) < $ttl) {
+			$json = json_decode((string) file_get_contents($file), true);
+			if ($json !== null) { $out[$url] = $json; continue; }
+		}
+		$todo[] = $url;
+	}
+	$headers[] = 'Accept: application/json';
+	foreach (array_chunk($todo, max(1, (int) $parallel)) as $batch) {
+		$mh = curl_multi_init();
+		$handles = array();
+		foreach ($batch as $url) {
+			$c = curl_init($url);
+			curl_setopt_array($c, array(
+				CURLOPT_RETURNTRANSFER => true, CURLOPT_USERAGENT => tp_user_agent(), CURLOPT_ENCODING => '',
+				CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => $headers,
+			));
+			curl_multi_add_handle($mh, $c);
+			$handles[$url] = $c;
+		}
+		do {
+			$status = curl_multi_exec($mh, $running);
+			if ($running) curl_multi_select($mh, 1.0);
+		} while ($running && $status === CURLM_OK);
+		foreach ($handles as $url => $c) {
+			$raw = curl_multi_getcontent($c);
+			$code = (int) curl_getinfo($c, CURLINFO_HTTP_CODE);
+			$json = ($code === 200 && $raw) ? json_decode($raw, true) : null;
+			if ($json !== null) @file_put_contents(tp_cache_dir() . '/' . sha1('GET ' . $url . ' ') . '.json', $raw, LOCK_EX);
+			$out[$url] = $json;
+			curl_multi_remove_handle($mh, $c);
+		}
+		curl_multi_close($mh);
+	}
+	return $out;
+}
+
+/** Full killmails from ESI for array of array(killmail_id, hash). Killmails never change, so they are cached for a year. */
+function tp_esi_killmails(array $refs) {
+	$urls = array();
+	foreach ($refs as $r) {
+		$urls[(int) $r[0]] = 'https://esi.evetech.net/killmails/' . (int) $r[0] . '/' . preg_replace('/[^0-9a-f]/i', '', $r[1]) . '/';
+	}
+	$got = tp_http_many(array_values($urls), 365 * 86400, array('X-Compatibility-Date: ' . TP_ESI_COMPAT_DATE));
+	$out = array();
+	foreach ($urls as $id => $url) if (!empty($got[$url])) $out[$id] = $got[$url];
+	return $out;
+}
+
+/** typeID => group name (e.g. "Heavy Interdiction Cruiser"), from ESI, cached 30 days. */
+function tp_esi_type_groups(array $typeIDs) {
+	$h = array('X-Compatibility-Date: ' . TP_ESI_COMPAT_DATE);
+	$typeURLs = array();
+	foreach (array_unique(array_map('intval', $typeIDs)) as $t) if ($t > 0) $typeURLs[$t] = 'https://esi.evetech.net/universe/types/' . $t . '/';
+	$types = tp_http_many(array_values($typeURLs), 30 * 86400, $h);
+	$groupOf = array();
+	foreach ($typeURLs as $t => $u) if (isset($types[$u]['group_id'])) $groupOf[$t] = (int) $types[$u]['group_id'];
+	$groupURLs = array();
+	foreach (array_unique($groupOf) as $g) $groupURLs[$g] = 'https://esi.evetech.net/universe/groups/' . $g . '/';
+	$groups = tp_http_many(array_values($groupURLs), 30 * 86400, $h);
+	$out = array();
+	foreach ($groupOf as $t => $g) if (isset($groups[$groupURLs[$g]]['name'])) $out[$t] = $groups[$groupURLs[$g]]['name'];
+	return $out;
+}
