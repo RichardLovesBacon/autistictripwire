@@ -29,6 +29,7 @@
 				$("#dialog-mass #massTable tbody tr").remove();
 				document.getElementById('mass-jumped').innerText = '?';
 				document.getElementById('mass-capacity').innerText = '?';
+				document.getElementById('rolling-planner').innerHTML = '';
 
 				var payload = {wormholeID: wormhole.id};
 
@@ -57,6 +58,7 @@
                         $("#dialog-mass #massTable tbody").append("<tr id='medium-mass'><td></td><td></td><td>Medium jumps</td><td>"+ wormholeRendering.renderMass(massData.mediumMass) +"</td><td></td></tr>");
                         $("#dialog-mass #massTable tbody").append("<tr id='large-mass'><td></td><td></td><td>Large jumps</td><td>"+ wormholeRendering.renderMass(massData.largeMass) +"</td><td></td></tr>");
                         $("#dialog-mass #massTable tbody").append("<tr><td></td><td></td><td></td><th>"+ wormholeRendering.renderMass(massData.totalMass) +"</th><td></td></tr>");
+						if (tripwire.rolling) { tripwire.rolling.renderPlanner(massData.totalMass, wormhole.id); }
 					}
 				});
 			}
