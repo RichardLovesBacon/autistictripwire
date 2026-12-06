@@ -410,6 +410,48 @@ $system = $_REQUEST['system'] ?? '';
 					<div class="tp-tool structures-body"><p class="tp-status">Structures, reinforcement timers and structure alerts for the corporations of tracked characters on this mask appear here.</p></div>
 				</div>
 			</li>
+			<li id="routeWidget" class="gridWidget" data-row="29" data-col="1" data-sizex="12" data-sizey="8" data-min-sizex="7" data-min-sizey="4" style="width: 655px; height: 470px;">
+				<div class="controls">
+					<div style="float: right;">
+						<a href="#" class="route-reload tp-popout" data-tooltip="Fetch fresh kill data and plan again">&#8635;</a>
+					</div>
+				</div>
+				<div class="content">
+					<div class="tp-tool route-body">
+						<div class="tp-actions route-row">
+							<label class="tp-check">From <input type="text" class="route-from" size="12" spellcheck="false" aria-label="Start system"></label>
+							<label class="tp-check">To <input type="text" class="route-to" size="12" spellcheck="false" aria-label="Destination system" placeholder="System"></label>
+							<button type="button" class="route-plan" data-tooltip="Plan a route to this system through gates, chain holes and Thera/Turnur">Plan</button>
+							<button type="button" class="route-sell" data-tooltip="Route to where your cargo sells: blue loot, red loot and the best-paying hub">Sell</button>
+							<a href="#" class="route-cargo-toggle" data-tooltip="Show or change the cargo paste">cargo</a>
+							<button type="button" class="route-resupply" data-tooltip="Fastest safe route to a trade hub">Resupply</button>
+							<select class="route-hub" aria-label="Resupply hub">
+								<option value="either">Jita or Amarr</option>
+								<option value="jita">Jita 4-4</option>
+								<option value="amarr">Amarr</option>
+							</select>
+						</div>
+						<div class="tp-actions route-row">
+							<label class="tp-check">Ship <select class="route-ship" aria-label="Ship size"></select></label>
+							<label class="tp-check">Mode <select class="route-safety" aria-label="Safety">
+								<option value="fastest">Fastest</option>
+								<option value="balanced" selected>Balanced</option>
+								<option value="safest">Safest</option>
+							</select></label>
+							<label class="tp-check">Space <select class="route-sec" aria-label="Security">
+								<option value="any">Any</option>
+								<option value="prefer-high">Prefer highsec</option>
+								<option value="high-only">Highsec only</option>
+							</select></label>
+							<span class="route-status tp-status" role="status"></span>
+						</div>
+						<div class="route-cargo hidden">
+							<textarea class="route-cargo-paste" rows="3" spellcheck="false" aria-label="Cargo to sell" placeholder="Paste your cargo hold (Ctrl+A, Ctrl+C in the hold, then Ctrl+V here). It's kept for next time."></textarea>
+						</div>
+						<div class="route-result"></div>
+					</div>
+				</div>
+			</li>
 		</ul>
 	</div>
 
