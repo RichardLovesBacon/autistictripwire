@@ -92,8 +92,9 @@ try {
 			foreach (isset($found['characters']) ? $found['characters'] : array() as $lower => $c) $out[$lower] = $c['id'];
 			return $out;
 		});
-		// Show the result straight away rather than on the next poll.
+		// Show the result straight away rather than on the next poll, checked against this template.
 		tp_fleet_store_snapshot($mysql, $fleet['fleet_id'], $cid, $userID, $maskID, $row['token']);
+		$mysql->prepare('UPDATE fleet_snapshots SET templateID = :t WHERE fleetID = :f')->execute(array(':t' => $t['id'], ':f' => $fleet['fleet_id']));
 		tp_json_out(array('steps' => $steps, 'fleetID' => (string) $fleet['fleet_id']));
 	}
 
