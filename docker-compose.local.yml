@@ -1,0 +1,118 @@
+# Local stack for running Tripwire on your own PC at http://localhost
+# (docker-compose.yml is the production setup with Traefik, a domain and HTTPS).
+#
+#   1. cp .env.local.example .env      (add your EVE SSO client ID and secret)
+#   2. docker compose -f docker-compose.local.yml up -d --build
+#   3. open http://localhost
+#
+# The seed script is run through `tr -d '\r'` so a Windows checkout with CRLF
+# line endings still works.
+name: tripwire-local
+
+services:
+  nginx:
+    build: .docker/nginx
+    ports:
+      - "${TRIPWIRE_PORT:-80}:80"
+    volumes:
+      - ./:/opt/app
+    depends_on:
+      - php-fpm
+    restart: unless-stopped
+
+  php-fpm:
+    build: .docker/php-fpm
+    env_file: .env
+    volumes:
+      - ./:/opt/app
+    working_dir: /opt/app
+    # First start: create config.php and db.inc.php from the local templates
+    # (they read their settings from .env). Existing files are left alone.
+    command:
+      - sh
+      - -c
+      - |
+        [ -f config.php ] || cp .docker/local/config.local.php config.php
+        [ -f db.inc.php ] || cp .docker/local/db.inc.local.php db.inc.php
+        exec php-fpm
+    depends_on:
+      db-seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Runs the scheduled jobs from crontab-tw.txt: account_update every 3 minutes,
+  # system_activity every hour, and the system_activity prune once a day.
+  cron:
+    build: .docker/php-fpm
+    env_file: .env
+    volumes:
+      - ./:/opt/app
+    working_dir: /opt/app
+    command:
+      - sh
+      - -c
+      - |
+        until [ -f config.php ] && [ -f db.inc.php ]; do sleep 2; done
+        last_hour=""
+        last_day=""
+        while true; do
+          php account_update.cron.php || echo "account_update failed"
+          hour=$$(date -u +%Y%m%d%H)
+          day=$$(date -u +%Y%m%d)
+          if [ "$$hour" != "$$last_hour" ]; then
+            php system_activity.cron.php || echo "system_activity failed"
+            last_hour=$$hour
+          fi
+          if [ "$$day" != "$$last_day" ]; then
+            php system_activity_prune.cron.php || echo "system_activity_prune failed"
+            last_day=$$day
+          fi
+          sleep 180
+        done
+    depends_on:
+      - php-fpm
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0.40
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: tripwire_database
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    restart: unless-stopped
+
+  # Loads .docker/mysql/tripwire.sql on first start, then exits.
+  db-seed:
+    build: .docker/mysql
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /seed/seed.sh > /tmp/seed.sh && exec bash /tmp/seed.sh"]
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_ROOT_USER: root
+      DB_ROOT_PASS: ${MYSQL_ROOT_PASSWORD}
+      TRIPWIRE_DB: tripwire_database
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Optional database web UI: docker compose -f docker-compose.local.yml --profile tools up -d adminer
+  # then open http://localhost:8081 (server: mysql)
+  adminer:
+    image: adminer
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8081}:8080"
+    profiles: ["tools"]
+
+volumes:
+  mysql-data:
