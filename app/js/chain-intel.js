@@ -172,6 +172,37 @@ tripwire.chainIntel = (function() {
 		}, function() {});
 	}
 
+	// --- Clearing (for the whole mask) ---
+
+	function send(body) {
+		if (typeof fetch === "undefined") { return Promise.resolve(false); }
+		return fetch("intel_api.php?action=clear", {
+			method: "POST", credentials: "same-origin",
+			headers: { "Content-Type": "application/json", Accept: "application/json" },
+			body: JSON.stringify(body)
+		}).then(function(r) { return r.ok; }, function() { return false; });
+	}
+	function notify(text, ok) {
+		if (typeof Notify !== "undefined") { Notify.trigger(text, ok ? "green" : "red", ok ? 3000 : 6000); }
+	}
+
+	/** Clear one system's intel for everyone on the mask. */
+	function clear(systemID) {
+		var id = String(systemID), name = cache[id] ? cache[id].systemName : systemName(id);
+		delete cache[id];
+		delete localPins[id];
+		delete fetching[id];
+		render();
+		return send({ systemID: Number(id) }).then(function(ok) { notify(ok ? "Cleared intel in " + name : "Couldn't clear intel in " + name, ok); return ok; });
+	}
+
+	/** Clear every system's intel for everyone on the mask. */
+	function clearAll() {
+		cache = {}; localPins = {}; fetching = {};
+		render();
+		return send({ all: true }).then(function(ok) { notify(ok ? "Cleared all intel on this mask" : "Couldn't clear intel", ok); return ok; });
+	}
+
 	// --- Chain map badges ---
 
 	function render() {
@@ -188,6 +219,7 @@ tripwire.chainIntel = (function() {
 				.attr("data-systemid", id)
 				.attr("data-tooltip", tooltip(entry, now))
 				.text(sum.total);
+			$b.attr("data-tooltip", $b.attr("data-tooltip").replace("<small>Click to open in the Intel pane</small>", "<small>Click to open in the Intel pane, right-click to clear</small>"));
 			var $icons = $(this).find(".nodeIcons > div").last();
 			($icons.length ? $icons : $(this)).prepend($b);
 			if (typeof Tooltips !== "undefined") { Tooltips.attach($b); }
@@ -201,13 +233,20 @@ tripwire.chainIntel = (function() {
 			var entry = entries()[this.getAttribute("data-systemid")];
 			if (entry && window.tpIntel && window.tpIntel.show) { window.tpIntel.show(entry); }
 		});
+		// Right-click a badge to clear it (for the whole mask).
+		$(document).on("contextmenu", "#chainMap .node-intel", function(e) {
+			e.preventDefault();
+			e.stopPropagation();
+			if (typeof Tooltips !== "undefined" && Tooltips.close) { Tooltips.close(); }
+			clear(this.getAttribute("data-systemid"));
+		});
 		// Re-render as badges age.
 		setInterval(render, 60 * 1000);
 		window.tpIntelHooks = { start: start, result: result };
 	}
 
 	return {
-		render: render, start: start, result: result, sync: sync, scoutID: scoutID, entries: entries,
+		render: render, start: start, result: result, sync: sync, scoutID: scoutID, entries: entries, clear: clear, clearAll: clearAll,
 		pilotLevel: pilotLevel, summarise: summarise, sorted: sorted, tooltip: tooltip
 	};
 })();

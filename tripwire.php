@@ -367,6 +367,12 @@ $system = $_REQUEST['system'] ?? '';
 							<li data-command="flare"><a>Flares ...</a></li>
 							<li data-command="mass"><a>Mass</a></li>
 							<li data-command="collapse"><a>Collapse</a></li>
+							<li><a>Intel</a>
+								<ul style="width: 15em;">
+									<li data-command="clearIntel"><a>Clear intel here</a></li>
+									<li data-command="clearAllIntel"><a>Clear all intel (whole mask)</a></li>
+								</ul>
+							</li>
 							<li data-command="ping"><a>Ping ...</a></li>
 							<li data-command="copySystemName"><a id="copySystemNameMenuItem">[Copy system name]</a></li>
 							<li data-command="makeTab"><a id="makeTabMenuItem">[makeTab]</a></li>
