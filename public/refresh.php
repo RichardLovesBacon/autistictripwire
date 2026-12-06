@@ -128,7 +128,11 @@ if (isset($_REQUEST['tracking'])) {
 		
 		// Tracking mass mods
 		if($track['shipTypeName'] != null) {			
-			$mods = ($track['massOptions']['higgs'] == 'true' ? 'h' : '') . ($track['massOptions']['prop'] == 'true' ? 'p' : '');
+			$mo = isset($track['massOptions']) && is_array($track['massOptions']) ? $track['massOptions'] : array();
+			$prop = isset($mo['prop']) && $mo['prop'] == 'true';
+			// p followed by the fitted prop mod's mass addition in tonnes, when the fit was read from ESI (fit.inc.php)
+			$propTonnes = $prop && isset($mo['propMass']) && is_numeric($mo['propMass']) && $mo['propMass'] > 0 ? (string) (int) round($mo['propMass'] / 1000) : '';
+			$mods = (isset($mo['higgs']) && $mo['higgs'] == 'true' ? 'h' : '') . ($prop ? 'p' . $propTonnes : '');
 			if(strlen($mods) > 0) { $track['shipTypeName'] .= '|' . $mods; }
 		}
 		

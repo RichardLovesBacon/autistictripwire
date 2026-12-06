@@ -64,3 +64,4 @@
 
 /* Recorded mass badge on chain map connections */
 #chainMap .chain-mass { font-size: .85em; margin-left: 4px; padding: 0 3px; border-radius: 3px; background: rgba(255,255,255,.08); }
+#rolling-pilots .rolling-fit { font-size: .85em; opacity: .75; }

@@ -191,7 +191,13 @@ Tripwire logs a jump whenever a tracked character moves between the two systems 
 - **Mass dialog** (right click a system, Mass): the jump log, the remaining mass and a rolling plan. The remaining mass is a range: the total is the nominal mass ±10%, and the stage set on the signature (stable over 50% left, destab 10–50%, crit under 10%) narrows it. If the records can't match the stage, some jumps weren't logged and the stage alone is used.
 - **Rolling plan**: pick the home side and which linked characters roll. Pilots on the far side come home first. Each wave sends pilots out and back, choosing hot or cold for each jump, and keeps every jump but the last one of the wave under the smallest remaining mass, so the hole can only close on a pilot's jump home. Ships over the hole's jump limit are left out. After a wave that may close the hole, check Show Info, set the stage, and the plan updates.
 
-Prop mods are counted as a 100MN (50kt), or 500MN (500kt) on capitals. Polarization stops a pilot jumping out again for 5 minutes after their last jump out.
+**Fit detection (optional).** With `esi-assets.read_assets.v1` Tripwire reads what each tracked character's current ship has fitted. It sets the Higgs toggle from the fit, uses the fitted prop mod's real mass (a 10MN AB adds 5kt, not 50kt), and leaves hot jumps out of the plan for a ship with no prop mod. The card shows the fit and when it was read. ESI caches assets for up to an hour, so a fresh refit can take a while to show; clicking the Higgs toggle overrides the fit for that ship. Hot or cold stays manual, because ESI never says whether a module is running. To turn it on:
+
+1. Add `esi-assets.read_assets.v1` to your EVE application at https://developers.eveonline.com/applications.
+2. Set `ENABLE_ASSET_SCOPE=true` in `.env` for Docker, or `define('ENABLE_ASSET_SCOPE', true);` in `config.php`. A `config.php` created by an earlier Docker start doesn't have the line: add it by hand, or delete `config.php` and restart `php-fpm` so it is recreated from `.env`.
+3. Remove and re-add your tracked characters so their tokens carry the new scope.
+
+Without fit detection, prop mods are counted as a 100MN (50kt), or 500MN (500kt) on capitals. Polarization stops a pilot jumping out again for 5 minutes after their last jump out.
 
 ### Route planner
 

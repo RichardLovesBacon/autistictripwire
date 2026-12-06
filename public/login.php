@@ -281,6 +281,10 @@ if ($mode == 'login') {
 			if (defined('ENABLE_FLEET_SCOPES') && ENABLE_FLEET_SCOPES) {
 				$scopes .= ' esi-fleets.read_fleet.v1 esi-fleets.write_fleet.v1';
 			}
+			// Fitted prop mod and Higgs detection for wormhole mass (fit.inc.php).
+			if (defined('ENABLE_ASSET_SCOPE') && ENABLE_ASSET_SCOPE) {
+				$scopes .= ' esi-assets.read_assets.v1';
+			}
 			$esi->login($scopes, 'evessoesi');
 		}
 	}
