@@ -9,3 +9,4 @@ traefik-data/acme.json
 e2e/.auth/
 test-results/
 playwright-report/
+backups/
