@@ -1,32 +1,31 @@
-// Model and data binding for mass related UI
-tripwire.massOptions = {
-	higgs: false,
-	prop: false
-}
-	
-tripwire.resetMassOptions = function() {
-	$("#hot-jump").removeClass("active");
-	tripwire.massOptions.prop = false;		
-	$("#higgs-jump").removeClass("active");
-	tripwire.massOptions.higgs = false;
+// Jump mass modifiers (prop mod on, Higgs Anchor fitted) are kept per character
+// in its tracking options (tracking.js) and logged with each wormhole jump that
+// character makes (refresh.php -> the jumpHistory trigger). The chain toolbar
+// buttons set a flag on every linked character at once.
+
+/** A character changed ship: its old prop and higgs state no longer applies */
+tripwire.resetMassOptions = function(characterID) {
+	if (!characterID) { return; }
+	const o = tracking.massOptions(characterID);
+	if (o.prop || o.higgs) {
+		tracking.setMassOptions(characterID, false, false);
+		options.save();
+	}
 };
 
-$("#hot-jump").click(function() {
-	if ($(this).hasClass("active")) {		
-		$(this).removeClass("active");
-		tripwire.massOptions.prop = false;
-	} else {
-		$(this).addClass("active");
-		tripwire.massOptions.prop = true;
+function toggleMassForAll(flag) {
+	const ids = Object.keys(tripwire.esi.characters || {});
+	if (!ids.length) {
+		Notify.trigger('No linked characters. Add a character under Tracking first.', 'yellow', 5000);
+		return;
 	}
-});
+	const turnOn = !ids.every(function(id) { return tracking.massOptions(id)[flag]; });
+	ids.forEach(function(id) {
+		tracking.setMassOptions(id, flag === 'prop' ? turnOn : undefined, flag === 'higgs' ? turnOn : undefined);
+	});
+	options.save();
+	if (tripwire.rolling) { tripwire.rolling.refreshDialog(); }
+}
 
-$("#higgs-jump").click(function() {
-	if ($(this).hasClass("active")) {
-		$(this).removeClass("active");
-		tripwire.massOptions.higgs = false;
-	} else {
-		$(this).addClass("active");
-		tripwire.massOptions.higgs = true;
-	}
-});
+$("#hot-jump").click(function() { toggleMassForAll('prop'); });
+$("#higgs-jump").click(function() { toggleMassForAll('higgs'); });

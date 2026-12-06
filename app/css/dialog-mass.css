@@ -49,3 +49,18 @@
 	width: 14em;
 	text-align: right;
 }
+
+/* Remaining mass and rolling plan (rolling.js) */
+#rolling-planner { margin-top: 1em; max-width: 46em; }
+#rolling-planner h4 { margin: .8em 0 .3em; }
+#rolling-planner .rolling-warn { color: var(--data-warn); }
+#rolling-pilots { border-collapse: collapse; margin: .3em 0; }
+#rolling-pilots td, #rolling-pilots th { padding: 1px 6px; text-align: left; white-space: nowrap; }
+#rolling-pilots tr.rolling-away { opacity: .5; }
+.rolling-plan { margin: .3em 0 .3em 1.4em; padding: 0; }
+.rolling-plan > li { margin-bottom: .4em; }
+.rolling-plan ul { margin: .1em 0 .1em 1.2em; padding: 0; }
+.rolling-hot { color: var(--data-warn); font-weight: bold; }
+
+/* Recorded mass badge on chain map connections */
+#chainMap .chain-mass { font-size: .85em; margin-left: 4px; padding: 0 3px; border-radius: 3px; background: rgba(255,255,255,.08); }
