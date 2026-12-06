@@ -5,12 +5,15 @@
 //   /sovereignty/map         system -> alliance/corp/faction holding it   (cached 1 hour)
 //   /sovereignty/campaigns   TCU/IHub/station defense timers and scores     (cached 5 minutes)
 //   /incursions              infested systems, staging system, state        (cached 5 minutes)
+//   /skyhooks/raidable       Equinox skyhooks whose reagent silo can be raided (cached 5 minutes)
 //   /wars, /wars/{id}        read hourly by wars.cron.php into a cache file
 //   /characters/{id}/, /characters/{id}/corporationhistory/   for Intel     (cached 1 day)
 //
 // The browser gets one compact overlay (universe_api.php?action=overlay) for
 // the chain map and System panel; the war list marks war targets in Intel.
 
+if (!defined('TP_ESI_SKYHOOK_DATE')) define('TP_ESI_SKYHOOK_DATE', '2026-05-19'); // /skyhooks/raidable needs this compatibility date or newer
+if (!defined('TP_SKYHOOK_NAME_LOOKUPS')) define('TP_SKYHOOK_NAME_LOOKUPS', 40); // new planet name lookups per overlay request (cached a week)
 if (!defined('TP_WARS_PAGES')) define('TP_WARS_PAGES', 3); // /wars pages read (2000 newest war IDs each)
 
 /** /sovereignty/map rows -> systemID => array(allianceID|null, corporationID|null, factionID|null), held systems only. */
@@ -65,6 +68,44 @@ function tp_uni_incursions(array $rows) {
 	return $out;
 }
 
+/**
+ * /skyhooks/raidable answer -> systemID => list of array(planetID, start, end), soonest window first.
+ * Windows that have already closed are dropped.
+ */
+function tp_uni_skyhooks($json, $now) {
+	$rows = is_array($json) && isset($json['skyhooks']) && is_array($json['skyhooks']) ? $json['skyhooks'] : array();
+	$out = array();
+	foreach ($rows as $r) {
+		if (!isset($r['planet_id'], $r['solar_system_id'])) continue;
+		$v = isset($r['theft_vulnerability']) && is_array($r['theft_vulnerability']) ? $r['theft_vulnerability'] : array();
+		$start = isset($v['start']) ? strtotime($v['start']) : false;
+		$end = isset($v['end']) ? strtotime($v['end']) : false;
+		if ($end !== false && $end < $now) continue;
+		$out[(int) $r['solar_system_id']][] = array(
+			'planetID' => (int) $r['planet_id'],
+			'start' => $start === false ? null : (int) $start,
+			'end' => $end === false ? null : (int) $end,
+		);
+	}
+	foreach ($out as &$list) usort($list, function($a, $b) { return (int) $a['start'] - (int) $b['start']; });
+	unset($list);
+	return $out;
+}
+
+/** Planet names for the skyhook overlay: one ESI call per planet, cached a week, at most $budget uncached calls per request. */
+function tp_uni_planet_names(array $skyhooks, $budget) {
+	$names = array();
+	foreach ($skyhooks as $list) foreach ($list as $h) {
+		$id = $h['planetID'];
+		if (isset($names[$id])) continue;
+		$file = tp_cache_dir() . '/' . sha1('GET https://esi.evetech.net/universe/planets/' . $id . '/ ') . '.json';
+		if (!is_file($file)) { if ($budget <= 0) continue; $budget--; }
+		$r = tp_esi('GET', '/universe/planets/' . $id . '/', null, 7 * 86400);
+		if (is_array($r['json']) && isset($r['json']['name'])) $names[$id] = $r['json']['name'];
+	}
+	return $names;
+}
+
 /** Alliance, corporation and faction IDs the overlay names. */
 function tp_uni_name_ids(array $sov, array $campaigns) {
 	$ids = array();
@@ -79,14 +120,17 @@ function tp_uni_overlay() {
 	$sovR = tp_esi('GET', '/sovereignty/map/', null, 3600);
 	$campR = tp_esi('GET', '/sovereignty/campaigns/', null, 300);
 	$incR = tp_esi('GET', '/incursions/', null, 300);
-	foreach (array('sovereignty' => $sovR, 'campaigns' => $campR, 'incursions' => $incR) as $k => $r) {
+	$hookR = tp_http('GET', 'https://esi.evetech.net/skyhooks/raidable', null, 300, array('X-Compatibility-Date: ' . TP_ESI_SKYHOOK_DATE));
+	foreach (array('sovereignty' => $sovR, 'campaigns' => $campR, 'incursions' => $incR, 'skyhooks' => $hookR) as $k => $r) {
 		if (!is_array($r['json'])) $errors[] = $k . ': ' . $r['error'];
 	}
 	$sov = is_array($sovR['json']) ? tp_uni_sov($sovR['json']) : array();
 	$campaigns = is_array($campR['json']) ? tp_uni_campaigns($campR['json']) : array();
 	$incursions = is_array($incR['json']) ? tp_uni_incursions($incR['json']) : array();
-	$names = tp_esi_names(tp_uni_name_ids($sov, $campaigns));
-	return array('sov' => (object) $sov, 'campaigns' => $campaigns, 'incursions' => $incursions, 'names' => (object) $names, 'errors' => $errors, 'now' => time());
+	$now = time();
+	$skyhooks = is_array($hookR['json']) ? tp_uni_skyhooks($hookR['json'], $now) : array();
+	$names = tp_esi_names(tp_uni_name_ids($sov, $campaigns)) + tp_uni_planet_names($skyhooks, TP_SKYHOOK_NAME_LOOKUPS);
+	return array('sov' => (object) $sov, 'campaigns' => $campaigns, 'incursions' => $incursions, 'skyhooks' => (object) $skyhooks, 'names' => (object) $names, 'errors' => $errors, 'now' => $now);
 }
 
 // --- Wars ---

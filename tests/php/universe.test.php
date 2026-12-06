@@ -60,6 +60,20 @@ $e = tp_wars_enemies($active, 999, 90);   // an ally of the defender in war 5
 check(array_keys($e) === array(70), 'wars: allies fight the aggressor', json_encode(array_keys($e)));
 check(tp_wars_enemies($active, 12345, 67890) === array(), 'wars: no wars, no enemies');
 
+// --- Raidable skyhooks ---
+$hooks = tp_uni_skyhooks(array('skyhooks' => array(
+	array('planet_id' => 40000002, 'solar_system_id' => 30000003, 'theft_vulnerability' => array('start' => '2026-12-06T10:00:00Z', 'end' => '2026-12-06T10:30:00Z')),
+	array('planet_id' => 40000001, 'solar_system_id' => 30000003, 'theft_vulnerability' => array('start' => '2026-12-06T07:50:00Z', 'end' => '2026-12-06T08:20:00Z')),
+	array('planet_id' => 40000009, 'solar_system_id' => 30000005, 'theft_vulnerability' => array('start' => '2026-12-06T06:00:00Z', 'end' => '2026-12-06T06:30:00Z')),  // closed
+	array('planet_id' => 40000010, 'solar_system_id' => 30000006),
+	array('solar_system_id' => 30000007),
+)), $now);
+ksort($hooks);
+check(array_keys($hooks) === array(30000003, 30000006), 'skyhooks: closed windows and broken rows dropped', json_encode(array_keys($hooks)));
+check(array_column($hooks[30000003], 'planetID') === array(40000001, 40000002), 'skyhooks: soonest window first');
+check($hooks[30000003][0]['start'] === strtotime('2026-12-06T07:50:00Z') && $hooks[30000006][0]['start'] === null, 'skyhooks: window times, none when missing');
+check(tp_uni_skyhooks(null, $now) === array() && tp_uni_skyhooks(array('error' => 'x'), $now) === array(), 'skyhooks: bad answer, nothing');
+
 // --- Pilot history ---
 $h = tp_pilot_history(
 	array('birthday' => '2026-10-07T12:00:00Z', 'name' => 'x'),
