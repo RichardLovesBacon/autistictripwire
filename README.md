@@ -3,6 +3,8 @@
 ### Tripwire - EVE Online wormhole mapping web tool  
 - MIT license
 
+![Tripwire's main view: System, Signatures and Price check on the left, the chain map over Intel in the middle, Route, Fleet and Structures on the right](docs/screenshots/main-view.png)
+
 **Hosting a shared Tripwire for your group** (on a NUC, home PC or VPS, with HTTPS, backups and a setup script): see [HOSTING.md](HOSTING.md).
 
 **Using Tripwire** (a guide to each panel for the people you host it for): see [USER-GUIDE.md](USER-GUIDE.md).
@@ -92,6 +94,8 @@ Each one has its own section below.
 The default layout fits every panel in the window: System, Signatures and Price check on the left, the chain map over Intel in the middle, Route, Fleet and Structures on the right. The grid stretches with the window, so a layout you arrange keeps its shape on a bigger or smaller screen.
 
 Click the layout icon (top right, "Customize layout") to drag panels by their header and resize them from the corner. While it's open, a menu lets you show or hide each panel and **Reset to default layout**. Click the icon again to save. The Comments panel is off by default; tick it in that menu to bring it back (its comments are kept either way).
+
+![The Customize layout menu, with a checkbox for each panel and Reset to default layout](docs/screenshots/layout-menu.jpg)
 
 A layout saved before this grid (50px cells) is ignored once, so everyone starts from the fitted default.
 
@@ -192,6 +196,8 @@ Tripwire logs a jump whenever a tracked character moves between the two systems 
 - **Chain map badge**: a connection with logged jumps shows the share of its nominal mass used, coloured by the stage it should have reached. Hover for the logged mass, the remaining range and a nudge when the records say the hole should be destab or crit by now.
 - **Mass dialog** (right click a system, Mass): the jump log, the remaining mass and a rolling plan. The remaining mass is a range: the total is the nominal mass ±10%, and the stage set on the signature (stable over 50% left, destab 10–50%, crit under 10%) narrows it. If the records can't match the stage, some jumps weren't logged and the stage alone is used.
 - **Rolling plan**: pick the home side and which linked characters roll. Pilots on the far side come home first. Each wave sends pilots out and back, choosing hot or cold for each jump, and keeps every jump but the last one of the wave under the smallest remaining mass, so the hole can only close on a pilot's jump home. Ships over the hole's jump limit are left out. After a wave that may close the hole, check Show Info, set the stage, and the plan updates.
+
+![The Mass dialog for a wormhole: remaining mass, each pilot's ship and fit, and a rolling plan in waves](docs/screenshots/rolling-plan.png)
 
 **Fit detection (optional).** With `esi-assets.read_assets.v1` Tripwire reads what each tracked character's current ship has fitted. It sets the Higgs toggle from the fit, uses the fitted prop mod's real mass (a 10MN AB adds 5kt, not 50kt), and leaves hot jumps out of the plan for a ship with no prop mod. The card shows the fit and when it was read. ESI caches assets for up to an hour, so a fresh refit can take a while to show; clicking the Higgs toggle overrides the fit for that ship. Hot or cold stays manual, because ESI never says whether a module is running. To turn it on:
 
