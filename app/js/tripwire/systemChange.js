@@ -104,6 +104,9 @@ tripwire.systemChange = function(systemID, mode) {
 
         // Faction
         if(fw) { $("#infoFaction").html(fw.factionMarkup(system)); }
+        // Sovereignty holder (system-mutators/sovereignty.js) in player-held nullsec.
+        const sovMarkup = typeof sovereignty !== "undefined" ? sovereignty.infoMarkup(system) : null;
+        if (sovMarkup) { $("#infoFaction").html(sovMarkup); }
 		
 		// Gates
 		const connections = guidance.connections(tripwire.map.shortest, viewingSystemID);

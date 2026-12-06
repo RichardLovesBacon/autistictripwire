@@ -67,7 +67,7 @@ tripwire.chainIntel = (function() {
 	/** One pilot's verdict: "danger", "caution" or "target". */
 	function pilotLevel(p) {
 		var s = p.stats, tags = (p.profile && p.profile.tags) || [];
-		if (tags.some(isBadTag)) { return "danger"; }
+		if (tags.some(isBadTag) || (p.war && p.war.live)) { return "danger"; }
 		if (!s || !s.known) { return "target"; }
 		if (s.danger >= 75 && s.recentKills > 0) { return "danger"; }
 		if (s.danger >= 40 || s.recentKills > 0) { return "caution"; }
@@ -97,7 +97,7 @@ tripwire.chainIntel = (function() {
 	function slim(p) {
 		return {
 			id: p.id, name: p.name, ships: p.ships || [], corporation: p.corporation || null, alliance: p.alliance || null,
-			stats: p.stats || null, profile: p.profile || null
+			stats: p.stats || null, profile: p.profile || null, war: p.war || null, history: p.history || null
 		};
 	}
 
@@ -118,7 +118,7 @@ tripwire.chainIntel = (function() {
 		var rows = sorted(entry.pilots).slice(0, 15).map(function(p) {
 			var s = p.stats || {}, lvl = pilotLevel(p);
 			var ship = p.ships && p.ships.length ? " (" + esc(p.ships[0].name) + ")" : "";
-			var tags = ((p.profile && p.profile.tags) || []).map(function(t) { return t.label; }).join(", ");
+			var tags = (p.war && p.war.live ? ["War target"] : []).concat(((p.profile && p.profile.tags) || []).map(function(t) { return t.label; })).join(", ");
 			return "<span class='intel-" + lvl + "'>●</span> " + esc(p.name) + ship
 				+ (s.known ? " · " + s.danger + "% danger" + (s.recentKills ? " · " + s.recentKills + " kills 7d" : "") : " · no record")
 				+ (tags ? " · <i>" + esc(tags) + "</i>" : "");
