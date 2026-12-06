@@ -87,6 +87,9 @@ describe('Route planner', () => {
 		// zKillboard saw nothing recent: the ESI hour counts half
 		assert.strictEqual(rp.danger(s, { activity: { [s]: [2, 0] }, scan: { [s]: { verdict: 'quiet', score: 0 } } }).score, 0.6);
 		assert.strictEqual(rp.danger(s, { intel: { [s]: 'danger' } }).score, 8);
+		// low and null count for something on their own
+		assert.strictEqual(rp.danger(id('Turnur'), {}).score, 1.5);
+		assert.strictEqual(rp.danger(id('Niarja'), {}).level, 'medium');
 	});
 
 	it('keeps to highsec when asked', () => {
@@ -144,6 +147,21 @@ describe('Route planner', () => {
 		assert.strictEqual(es.length, 2);
 		assert.deepStrictEqual([es[0].from, es[0].to, es[0].sig, es[0].life], [30002086, 30005320, 'LQO-745', 'critical']);
 		assert.ok(es[0].jump >= 375e6);
+	});
+
+	it('says why: the fastest route it avoided, and whether Thera helped', () => {
+		const saved = global.tripwire;
+		global.tripwire = { client: { wormholes: {}, signatures: {} } };
+		const g = rp.buildGraph(gates(), []);
+		const data = { scan: { [id('Perimeter')]: { verdict: 'gatecamp', score: 8, label: 'Gate camp' } } };
+		const o = base({ safety: 'safest', danger: (s) => rp.danger(s, data) });
+		const stops = [{ label: 'x', targets: [id('Urlen')] }];
+		const r = rp.planStops(g, id('Jita'), stops, o);
+		const why = rp.explain(g, id('Jita'), stops, o, r);
+		assert.ok(/fastest route is 2j through Perimeter/.test(why[0]), why[0]);
+		const calm = rp.planStops(g, id('Jita'), [{ label: 'x', targets: [id('Perimeter')] }], base({ safety: 'safest' }));
+		assert.ok(/Same as the fastest route/.test(rp.explain(g, id('Jita'), [{ label: 'x', targets: [id('Perimeter')] }], base({ safety: 'safest' }), calm)[0]));
+		global.tripwire = saved;
 	});
 
 	it('lists the hottest unscanned systems on a route', () => {
