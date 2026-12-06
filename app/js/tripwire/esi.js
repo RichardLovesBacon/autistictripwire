@@ -160,6 +160,7 @@ tripwire.esi = function() {
                         const hadShip = !!character.shipID;
                         character.shipID = data.ship_item_id || null;
 						if (hadShip) { tripwire.resetMassOptions(this.characterID); }
+						if (tripwire.rolling) { tripwire.rolling.shipChanged(); }
 						updateTracking(character);
                     }
 

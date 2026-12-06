@@ -78,7 +78,7 @@ $system = $_REQUEST['system'] ?? '';
 											<td id="tracking">
 												<table id="tracking-clone" class="hidden">
 													<tr>
-														<td rowspan="5" class="avatar"><img src="" />
+														<td rowspan="6" class="avatar"><img src="" />
 															<hr class="bar online critical" style="margin-bottom: 2px" data-tooltip="Online status" />
 															<span class="control-group">
 																<i data-icon="eye" class="show interactable" data-property="show" data-tooltip="Visible on chain"></i>
@@ -97,10 +97,13 @@ $system = $_REQUEST['system'] ?? '';
 														<td class="station text" data-tooltip="">&nbsp;</td>
 													</tr>
 													<tr>
-														<td class="ship-row"><span class="ship text">&nbsp;</span><span class="mass-mods"><i data-icon="prop-mod" class="jump-hot interactable" data-property="prop" data-tooltip="Jumping hot: prop mod on (adds 50kt, 500kt for capitals). Logged with this character's wormhole jumps."></i><i data-icon="anchor" class="jump-higgs interactable" data-property="higgs" data-tooltip="Higgs Anchor fitted: doubles this character's jump mass"></i></span></td>
+														<td class="ship-row"><span class="ship text">&nbsp;</span><span class="mass-mods"><i data-icon="prop-mod" class="jump-hot interactable" data-property="prop" data-tooltip="Jumping hot: prop mod on (adds 50kt, 500kt for capitals). Logged with this character's wormhole jumps."></i><i data-icon="anchor" class="jump-higgs interactable" data-property="higgs" data-tooltip="Higgs Anchor fitted: doubles this character's jump mass. Set from the fit read from ESI when the assets scope is on; clicking it overrides that for this ship."></i></span></td>
 													</tr>
 													<tr>
 														<td class="shipname text">&nbsp;</td>
+													</tr>
+													<tr>
+														<td class="fit text"></td>
 													</tr>
 												</table>
 											</td>
