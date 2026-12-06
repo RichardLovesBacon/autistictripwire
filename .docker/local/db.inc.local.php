@@ -1,7 +1,8 @@
 <?php
 
 // Local Docker database settings, read from .env (see .env.local.example).
-// Copied to the repo root as db.inc.php on first start of docker-compose.local.yml.
+// Copied to the repo root as db.inc.php on first start of docker-compose.local.yml;
+// mounted read-only as db.inc.php by docker-compose.hosted.yml.
 
 try {
     $mysql = new PDO(
@@ -37,13 +38,18 @@ try {
 // Locally this uses MySQL root: some updates alter the scheduled events, which
 // the schema import created as root, and MySQL 8 only lets a user with the
 // SYSTEM_USER privilege change those. Only used while updates run.
-try {
-    $mysql_update = new PDO(
-        'mysql:host=' . (getenv('DB_HOST') ?: 'mysql') . ';dbname=' . (getenv('DB_NAME') ?: 'tripwire_database') . ';charset=utf8',
-        'root',
-        getenv('MYSQL_ROOT_PASSWORD'),
-        Array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION)
-    );
-} catch (PDOException $error) {
-    error_log('Tripwire: database update connection failed: ' . $error->getMessage());
+// The hosted stack (docker-compose.hosted.yml) does not give the web server
+// MYSQL_ROOT_PASSWORD at all: its one-shot `migrate` job applies the updates
+// before the web server starts, so this connection is skipped there.
+if (getenv('MYSQL_ROOT_PASSWORD') !== false && getenv('MYSQL_ROOT_PASSWORD') !== '') {
+    try {
+        $mysql_update = new PDO(
+            'mysql:host=' . (getenv('DB_HOST') ?: 'mysql') . ';dbname=' . (getenv('DB_NAME') ?: 'tripwire_database') . ';charset=utf8',
+            'root',
+            getenv('MYSQL_ROOT_PASSWORD'),
+            Array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION)
+        );
+    } catch (PDOException $error) {
+        error_log('Tripwire: database update connection failed: ' . $error->getMessage());
+    }
 }
