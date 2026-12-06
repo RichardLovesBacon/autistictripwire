@@ -1,5 +1,6 @@
 <?php
 // JSON backend for the Route panel (app/js/route-planner.js); see route.inc.php.
+//   GET  ?action=evescout                    -> {signatures: [...]} EVE-Scout's Thera/Turnur connections
 //   GET  ?action=activity                    -> {systems: {systemID: [shipKills, podKills]}} for the last hour
 //   POST ?action=scan   {"systems": [ids]}   -> {systems: {systemID: verdict}} from zKillboard, at most 12 systems
 //   POST ?action=cargo  {"text": "..."}      -> blue/red loot and the market value of the rest at each hub
@@ -21,6 +22,13 @@ if ($action === 'activity') {
 	$r = tp_esi('GET', '/universe/system_kills/', null, 600);
 	if (!is_array($r['json'])) tp_json_out(array('error' => 'ESI system kills unavailable: ' . $r['error']), 502);
 	tp_json_out(array('systems' => (object) tp_route_activity($r['json'])));
+}
+
+if ($action === 'evescout') {
+	// EVE-Scout's public Thera and Turnur connections, cached 5 minutes. Sent with our User-Agent, as EVE-Scout asks.
+	$r = tp_http('GET', 'https://api.eve-scout.com/v2/public/signatures', null, 300);
+	if (!is_array($r['json'])) tp_json_out(array('error' => 'EVE-Scout unavailable: ' . $r['error']), 502);
+	tp_json_out(array('signatures' => $r['json'], 'stale' => $r['error'] !== null));
 }
 
 if ($action === 'scan') {

@@ -20,3 +20,5 @@
 #routeWidget .route-push-row { margin: 4px 0; line-height: 1.8; }
 #routeWidget .route-recipient { margin-right: 8px; white-space: nowrap; cursor: pointer; }
 #routeWidget .route-recipient input { vertical-align: middle; margin: 0 2px 0 0; }
+#routeWidget .route-why { margin: 4px 0; color: var(--n-750); }
+#routeWidget .route-data { margin-top: 8px; font-size: 10px; }
