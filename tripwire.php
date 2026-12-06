@@ -17,6 +17,17 @@ require('lib.inc.php');
 require_once('appraisal.inc.php');
 require_once('tools-page.inc.php');
 
+// Asset cache-buster. nginx serves js/css as immutable for 30 days, and
+// VERSION rarely changes, so a rebuilt bundle would never reach a browser
+// that has the old one. The newest build time under public/js and public/css
+// changes the query string whenever any asset changes.
+$assetVersion = VERSION;
+$assetTimes = array();
+foreach (array('js/*.js', 'js/tools/*.js', 'css/*.css') as $assetGlob) { // no GLOB_BRACE: Alpine's musl lacks it
+	foreach (glob(__DIR__ . '/public/' . $assetGlob) ?: array() as $assetFile) $assetTimes[] = filemtime($assetFile);
+}
+if ($assetTimes) $assetVersion .= '.' . max($assetTimes);
+
 $system = $_REQUEST['system'] ?? '';
 ?>
 <!DOCTYPE html>
@@ -30,15 +41,15 @@ $system = $_REQUEST['system'] ?? '';
 	<link rel="shortcut icon" href="//<?= CDN_DOMAIN ?>/images/favicon.png" />
 	<script>var t = localStorage.getItem("tripwire.theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);</script>
 
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery.duration-picker.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery.jbox.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery.jbox-notice.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/gridster.min.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery-ui-1.12.1.min.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery-ui-custom.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/introjs.min.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/app.min.css?v=<?= VERSION ?>">
-	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/tools-panels.css?v=<?= VERSION ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery.duration-picker.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery.jbox.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery.jbox-notice.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/gridster.min.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery-ui-1.12.1.min.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery-ui-custom.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/introjs.min.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/app.min.css?v=<?= $assetVersion ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/tools-panels.css?v=<?= $assetVersion ?>">
 
 	<title></title>
 </head>
@@ -1362,29 +1373,29 @@ $system = $_REQUEST['system'] ?? '';
 	</script>
 
 	<!-- JS Includes -->
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery-3.3.1.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery-ui-1.12.1.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.tablesorter.combined.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.ui-contextmenu.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.plugin.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.countdown.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.gridster.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.knob.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.jbox-0.4.9.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.jbox-notice-0.4.9.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.duration-picker.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/dragscroll.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/lodash.js?v=<?= VERSION ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery-3.3.1.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery-ui-1.12.1.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.tablesorter.combined.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.ui-contextmenu.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.plugin.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.countdown.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.gridster.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.knob.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.jbox-0.4.9.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.jbox-notice-0.4.9.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/jquery.duration-picker.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/dragscroll.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/lodash.js?v=<?= $assetVersion ?>"></script>
 	<script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
 	<!-- Google Charts -->
 	<script type="text/javascript">google.charts.load('current', {packages: ['corechart', 'orgchart']});</script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/moment.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/intro.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/combine.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/app.min.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/tools-common.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/intel.js?v=<?= VERSION ?>"></script>
-	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/appraisal.js?v=<?= VERSION ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/moment.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/intro.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/combine.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/app.min.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/tools-common.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/intel.js?v=<?= $assetVersion ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/appraisal.js?v=<?= $assetVersion ?>"></script>
 	<!-- JS Includes -->
 </body>
 </html>
