@@ -1,4 +1,6 @@
-/* Sov fights and incursions beside the system type (app/js/system-mutators/sovereignty.js). */
+/* Sov fights, incursions and raidable skyhooks beside the system type (app/js/system-mutators/sovereignty.js). */
 .sov-campaign { color: var(--data-warn); margin-left: 2px; cursor: help; }
 .incursion { color: var(--data-danger); margin-left: 2px; cursor: help; }
 .incursion.incursion-withdrawing { opacity: .6; }
+.skyhook-raid { color: var(--data-warn); opacity: .6; margin-left: 2px; cursor: help; }
+.skyhook-raid.is-open { opacity: 1; color: var(--data-danger); }
