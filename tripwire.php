@@ -80,6 +80,7 @@ $system = $_REQUEST['system'] ?? '';
 															<span class="control-group">
 																<i data-icon="eye" class="show interactable" data-property="show" data-tooltip="Visible on chain"></i>
 																<i data-icon="prop-mod" class="show-ship interactable" data-property="showShip" data-tooltip="Ship shown on chain"></i>
+																<i data-icon="follow" class="group interactable" data-property="group" data-tooltip="Tracked: included in group Set Destination / Add Waypoint, and its jumps are automapped"></i>
 															</span>
 														</td>
 														<td class="name text">&nbsp;</td>
@@ -350,12 +351,12 @@ $system = $_REQUEST['system'] ?? '';
 					<ul id="chainMenu" class="hidden">
 						<!-- <li data-command="showInfo"><a>Show Info</a> -->
 						<li><a>Navigation</a>
-							<ul style="width: 10em;">
+							<ul style="width: 15em;">
 								<li data-command="setDest"><a>Set Destination</a></li>
 								<li data-command="addWay"><a>Add Waypoint</a></li>
 								<li>-</li>
-								<li data-command="setDestAll"><a>Set Destination (All Tracked)</a></li>
-								<li data-command="addWayAll"><a>Add Waypoint (All Tracked)</a></li>		
+								<li data-command="setDestAll"><a id="setDestAllMenuItem">Set Destination (All Tracked)</a></li>
+								<li data-command="addWayAll"><a id="addWayAllMenuItem">Add Waypoint (All Tracked)</a></li>		
 							</ul>
 						</li>
 						<li>
