@@ -118,11 +118,13 @@ it doesn't drop off in six months.
    esi-characters.read_notifications.v1
    esi-fleets.read_fleet.v1
    esi-fleets.write_fleet.v1
+   esi-assets.read_assets.v1
    ```
 
    The two structure scopes feed the Structures panel (see
    [Structure timers](#structure-timers)), and the two fleet scopes the Fleet
-   panel (see [Fleet management](#fleet-management)).
+   panel (see [Fleet management](#fleet-management)). The assets scope lets the
+   wormhole rolling tools see whether a ship has a prop mod or Higgs Anchor fitted.
 
 4. Keep the page open. You need its **Client ID** and **Secret Key** next.
 

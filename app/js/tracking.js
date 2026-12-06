@@ -29,7 +29,28 @@ const tracking = {
 	/** Jump mass modifiers for one character, logged with its wormhole jumps (refresh.php) */
 	massOptions: function(characterID) {
 		const o = tracking.characterOptions(characterID);
-		return { prop: !!o.prop, higgs: !!o.higgs };
+		const fit = tripwire.rolling ? tripwire.rolling.fitFor(characterID) : null;
+		return { prop: !!o.prop, higgs: !!o.higgs, propMass: fit && fit.prop ? fit.prop.mass : null };
+	},
+
+	/**
+	 * A fit read from ESI (rolling.js): show it on the card and set the Higgs
+	 * toggle from it, unless Higgs was set by hand for this ship.
+	 */
+	applyFit: function(characterID, fit, note) {
+		const $card = $("#tracking .tracking-clone[data-characterid='"+ characterID +"']");
+		$card.find('.fit').text(note ? note.text : '').attr('title', note ? note.tip : '');
+		$card.find('.jump-hot').toggleClass('no-prop', !!fit && !fit.prop);
+		const ch = tripwire.esi.characters[characterID];
+		if (!fit || !ch) { return; }
+		const o = tracking.characterOptions(characterID);
+		if (o.higgsManualShip === String(ch.shipID)) { return; }
+		if (!!o.higgs !== !!fit.higgs) {
+			tracking.setMassOptions(characterID, undefined, !!fit.higgs);
+			options.save();
+		} else {
+			tripwire.esi.updateTracking(ch);	// sends the prop mod's mass with the next refresh
+		}
 	},
 
 	/** Set prop / higgs for one character (undefined leaves a flag as it is), update its card and tell the server */
@@ -141,6 +162,10 @@ $("#track").on("click", ".tracking-clone i.interactable", function(e) {
 	// copy, so characters don't share (and overwrite) one options object
 	options.tracking.characterOptions[characterID] = tracking.characterOptions(characterID);
 	options.tracking.characterOptions[characterID][elem.dataset.property] = !wasActive;
+	// Higgs set by hand wins over the fit read from ESI, for this ship
+	if (elem.dataset.property === 'higgs' && tripwire.esi.characters[characterID]) {
+		options.tracking.characterOptions[characterID].higgsManualShip = String(tripwire.esi.characters[characterID].shipID);
+	}
 	if (elem.dataset.property === 'group') { $(container).toggleClass('grouped', !wasActive); }
 	// One scout at a time: flagging this character unflags the others.
 	if (elem.dataset.property === 'scout' && !wasActive) {

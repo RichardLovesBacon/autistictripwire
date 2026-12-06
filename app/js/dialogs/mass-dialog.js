@@ -77,10 +77,9 @@ function parseMassData(jumps) {
 		const shipData = appData.mass[jumps[x].shipTypeID];
 		if(!shipData) { continue; }	// sometimes ship is not recorded, or ship isn't in SDE dump yet
 		const originalMass = parseFloat(shipData.mass);
-		const shipFlagsText = jumps[x].shipType.split('|', 2)[1] || '';
-		const shipFlags = { higgs: shipFlagsText.indexOf('h') >= 0, prop: shipFlagsText.indexOf('p') >= 0 };
+		const shipFlags = tripwire.rolling.parseFlags((jumps[x].shipType || '').split('|', 2)[1] || '');
 		const massClass = getMassClass(originalMass);
-		const jumpMass = (originalMass + (shipFlags.prop ? (massClass === 'X-Large' ? 500e6 : 50e6) : 0)) * (shipFlags.higgs ? 2 : 1);
+		const jumpMass = tripwire.rolling.jumpMass(originalMass, shipFlags.prop, shipFlags.higgs, shipFlags.propMass);
 		result.totalMass += jumpMass;
 		switch(massClass) {
 			case 'Small': result.smallMass += jumpMass; break;

@@ -23,6 +23,7 @@ define('EVE_SSO_REDIRECT', tripwire_env('EVE_SSO_REDIRECT', 'http://localhost/in
 define('ENABLE_SEARCH_SCOPE', filter_var(tripwire_env('ENABLE_SEARCH_SCOPE', 'true'), FILTER_VALIDATE_BOOLEAN));
 define('ENABLE_STRUCTURE_SCOPES', filter_var(tripwire_env('ENABLE_STRUCTURE_SCOPES', 'false'), FILTER_VALIDATE_BOOLEAN));
 define('ENABLE_FLEET_SCOPES', filter_var(tripwire_env('ENABLE_FLEET_SCOPES', 'false'), FILTER_VALIDATE_BOOLEAN));
+define('ENABLE_ASSET_SCOPE', filter_var(tripwire_env('ENABLE_ASSET_SCOPE', 'false'), FILTER_VALIDATE_BOOLEAN));
 // Daily universe data refresh from CCP's Static Data Export (sde.cron.php)
 define('SDE_AUTO_REFRESH', filter_var(tripwire_env('SDE_AUTO_REFRESH', 'true'), FILTER_VALIDATE_BOOLEAN));
 define('ENABLE_ANALYTICS', false);
