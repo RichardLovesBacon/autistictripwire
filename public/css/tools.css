@@ -1,0 +1,46 @@
+/* Standalone tools pages (intel.php, appraisal.php). Self-contained: these
+   pages don't load app.min.css. Dark by default, light when the main app's
+   theme toggle says so (it is read from localStorage in the page head). */
+:root {
+	--bg: #111; --panel: #1b1b1b; --line: #333; --text: #ccc; --muted: #777; --link: #8fc1ff;
+	--ok: #7bc96f; --warn: #e3b341; --bad: #f06b6b; --accent: #3a6ea5;
+}
+html[data-theme="light"] {
+	--bg: #f4f4f4; --panel: #fff; --line: #ddd; --text: #222; --muted: #666; --link: #1d5fa8;
+	--ok: #2e7d32; --warn: #a15c00; --bad: #c62828; --accent: #1d5fa8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 Verdana, Arial, sans-serif; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.hidden { display: none !important; }
+.tp-bar { display: flex; align-items: center; gap: 24px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.tp-app { font-weight: bold; letter-spacing: .5px; }
+.tp-bar nav a { margin-right: 16px; color: var(--muted); }
+.tp-bar nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+.tp-main { padding: 16px; max-width: 1400px; }
+.tp-tool > label { display: block; margin-bottom: 6px; color: var(--muted); }
+textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 8px; font: 12px/1.4 Consolas, monospace; resize: vertical; }
+.tp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 8px 0 16px; }
+.tp-actions label.tp-check { display: inline; margin: 0; }
+button { background: var(--accent); color: #fff; border: 0; padding: 6px 16px; cursor: pointer; font: inherit; }
+button:disabled { opacity: .5; cursor: default; }
+select { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 4px; font: inherit; }
+.tp-status { color: var(--muted); }
+.tp-table { width: 100%; border-collapse: collapse; background: var(--panel); }
+.tp-table th, .tp-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.tp-table th { color: var(--muted); font-weight: normal; white-space: nowrap; }
+.tp-table th[data-sort] { cursor: pointer; }
+.tp-table th[data-sort]:hover { color: var(--text); }
+.tp-table .num { text-align: right; white-space: nowrap; }
+.tp-table tfoot td { font-weight: bold; }
+.tp-pilot { white-space: nowrap; }
+.tp-pilot img, .tp-ship img, .tp-item img { width: 32px; height: 32px; vertical-align: middle; margin-right: 6px; }
+.tp-ships .tp-ship { display: inline-block; margin-right: 10px; white-space: nowrap; }
+.tp-top .tp-ship img { width: 24px; height: 24px; }
+.tp-ok { color: var(--ok); } .tp-warn { color: var(--warn); } .tp-bad { color: var(--bad); }
+.tp-muted { color: var(--muted); }
+.tp-foot { color: var(--muted); font-size: 11px; }
+.tp-totals { display: flex; flex-wrap: wrap; gap: 24px; margin: 0 0 12px; font-size: 15px; }
+.tp-totals b { display: block; font-size: 11px; color: var(--muted); font-weight: normal; }
+.tp-unmatched { color: var(--warn); white-space: pre-wrap; font: 12px Consolas, monospace; }
