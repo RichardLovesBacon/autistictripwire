@@ -32,7 +32,18 @@ try {
 }
 
 // Connection Tripwire uses to apply its own database updates (db-update.php).
-// Locally the Tripwire user already has full rights on its own database, so the
-// same connection is used. Without this every page stops with "Tripwire's
-// database needs to be updated, but no update connection is configured."
-$mysql_update = $mysql;
+// Without it every page stops with "Tripwire's database needs to be updated,
+// but no update connection is configured."
+// Locally this uses MySQL root: some updates alter the scheduled events, which
+// the schema import created as root, and MySQL 8 only lets a user with the
+// SYSTEM_USER privilege change those. Only used while updates run.
+try {
+    $mysql_update = new PDO(
+        'mysql:host=' . (getenv('DB_HOST') ?: 'mysql') . ';dbname=' . (getenv('DB_NAME') ?: 'tripwire_database') . ';charset=utf8',
+        'root',
+        getenv('MYSQL_ROOT_PASSWORD'),
+        Array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION)
+    );
+} catch (PDOException $error) {
+    error_log('Tripwire: database update connection failed: ' . $error->getMessage());
+}
