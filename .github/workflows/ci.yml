@@ -63,3 +63,5 @@ jobs:
         run: php tests/php/route.test.php
       - name: Live kill feed (R2Z2 reader, stored kills, camp verdicts)
         run: php tests/php/killfeed.test.php
+      - name: Sovereignty, incursions, wars and pilot history
+        run: php tests/php/universe.test.php
