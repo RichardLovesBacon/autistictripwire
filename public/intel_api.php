@@ -15,6 +15,7 @@ session_write_close(); // don't hold the session lock while we wait on zKillboar
 require_once('../config.php');
 require_once('../thirdparty.inc.php');
 require_once('../intel.inc.php');
+require_once('../universe.inc.php');
 
 $action = isset($_GET['action']) ? $_GET['action'] : '';
 
@@ -39,6 +40,15 @@ if ($action === 'resolve') {
 		$p['alliance'] = $a['alliance_id'] ? array('id' => $a['alliance_id'], 'name' => isset($names[$a['alliance_id']]) ? $names[$a['alliance_id']] : '') : null;
 	}
 	unset($p);
+	// War targets: pilots whose corp or alliance is at war with yours (wars.cron.php keeps the list).
+	$enemies = tp_wars_enemies(tp_wars_active(), isset($_SESSION['corporationID']) ? (int) $_SESSION['corporationID'] : 0, isset($_SESSION['allianceID']) ? (int) $_SESSION['allianceID'] : 0);
+	foreach ($pilots as &$p) {
+		$hit = null;
+		if ($p['alliance'] && isset($enemies[$p['alliance']['id']])) $hit = $enemies[$p['alliance']['id']];
+		elseif ($p['corporation'] && isset($enemies[$p['corporation']['id']])) $hit = $enemies[$p['corporation']['id']];
+		if ($hit) $p['war'] = array('id' => $hit['war'], 'live' => $hit['started'] !== null && $hit['started'] <= time());
+	}
+	unset($p);
 	tp_json_out(array('pilots' => $pilots, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
 }
 
@@ -49,7 +59,13 @@ if ($action === 'stats') {
 	if ($r['json'] === null && $r['status'] !== 200) {
 		tp_json_out(array('error' => 'zKillboard: ' . $r['error']), $r['status'] === 429 ? 429 : 502);
 	}
-	tp_json_out(array('id' => $id, 'stats' => tp_intel_summarise_stats($r['json']), 'cached' => $r['cached']));
+	// Age and corp history from ESI (cached a day): a new character, or one new in its corp, is often an alt.
+	$info = tp_esi('GET', '/characters/' . $id . '/', null, 86400);
+	$hist = tp_esi('GET', '/characters/' . $id . '/corporationhistory/', null, 86400);
+	$history = tp_pilot_history($info['json'], $hist['json'], time());
+	$prevNames = tp_esi_names($history['previous']);
+	$history['previous'] = array_map(function($c) use ($prevNames) { return array('id' => $c, 'name' => isset($prevNames[$c]) ? $prevNames[$c] : ''); }, $history['previous']);
+	tp_json_out(array('id' => $id, 'stats' => tp_intel_summarise_stats($r['json']), 'history' => $history, 'cached' => $r['cached']));
 }
 
 if ($action === 'deep') {

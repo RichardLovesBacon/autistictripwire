@@ -86,6 +86,18 @@ How it works: `killfeed.worker.php` runs continuously (the `killfeed` service in
 
 If the worker isn't running, nothing is drawn (an empty chain never reads as quiet when the feed is down) and the Route panel goes back to asking zKillboard. Check it with `docker compose -f docker-compose.local.yml logs killfeed`: it logs how many kills it stored every 10 minutes. `php killfeed.worker.php --once` reads until caught up and exits, for a quick test. The stored kills use roughly 30-60 MB for 24 hours.
 
+### Sovereignty, incursions, wars and pilot history
+
+Public ESI data, no login or scopes needed (`universe.inc.php`):
+
+- **Sovereignty**: in player-held nullsec the System panel's faction line names the alliance (or corporation) holding sov, linked to its Dotlan page. From `/sovereignty/map`, cached an hour.
+- **Sov fights**: a ⚔ beside the system type on the chain map and in the System panel when a TCU, sov hub or station timer is running or coming up. Hover for the defender, the start time in EVE time and how long until it, and the scores. From `/sovereignty/campaigns`, cached 5 minutes.
+- **Incursions**: a ☣ on every infested system (★ on the staging system), with the state, influence and whether the mothership is up. From `/incursions`, cached 5 minutes.
+- **War targets** in Intel: a pilot whose corp or alliance is at war with yours gets a red **War target** tag (amber **War soon** for a war that hasn't started yet), and counts as dangerous on the chain map's intel badge. `wars.cron.php` reads the newest wars from ESI every hour (the Docker `cron` container and `crontab-tw.txt` run it) and keeps the running ones in `cache/thirdparty/wars-active.json`. It reads up to 6,000 of the newest wars, so a very old war that is still running can be missed. The first run reads a few thousand war details; later runs mostly hit the cache.
+- **Pilot history** in Intel: under each pilot, how old the character is, how long they have been in their current corp and how many corps they've been in (hover for the last three). **New char** (under 90 days) and **New in corp** (under 14 days) tags flag likely alts and recent joiners. From `/characters/{id}/` and its corporation history, cached a day, fetched with each pilot's zKillboard stats.
+
+The browser loads the sov and incursion overlay from `universe_api.php` at start and every 10 minutes.
+
 ### Structure timers
 
 The **Structures** panel shows, for the corporations of the tracked characters on your mask: every reinforcement timer counting down (with EVE time), structure alerts (under attack with shield/armor/hull and who, lost shields/armor, destroyed, low fuel, services offline, customs office and control tower attacks, sov reinforcements, moon extractions), and each structure's state, fuel left, reinforce hour and services. Everyone on the mask sees it; a new "under attack" alert pops up a red notice for anyone with Tripwire open. Alerts can be cleared for the whole mask with the × on each row.

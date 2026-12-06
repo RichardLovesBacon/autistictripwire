@@ -18,6 +18,8 @@ describe('Chain map intel', () => {
 		assert.strictEqual(ci.pilotLevel(pilot('f', null)), 'target');
 		assert.strictEqual(ci.pilotLevel(pilot('g', known(5, 0), [{ key: 'cyno', level: 'bad', label: 'Cyno' }])), 'danger');
 		assert.strictEqual(ci.pilotLevel(pilot('h', known(5, 0), [{ key: 'logi', level: 'info', label: 'Logi' }])), 'target');
+		assert.strictEqual(ci.pilotLevel(Object.assign(pilot('w', known(5, 0)), { war: { id: 1, live: true } })), 'danger');   // war target
+		assert.strictEqual(ci.pilotLevel(Object.assign(pilot('v', known(5, 0)), { war: { id: 1, live: false } })), 'target');  // war not started
 	});
 	it('summarises a system by its worst pilot', () => {
 		const s = ci.summarise([pilot('a', known(10, 0)), pilot('b', known(50, 0)), pilot('c', { known: false })]);
