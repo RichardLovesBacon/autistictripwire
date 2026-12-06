@@ -98,10 +98,25 @@ if ($action === 'deep') {
 }
 
 // Shared intel map: a scout's paste, pinned to a system for the whole mask.
-if ($action === 'pin' || $action === 'system') {
+if ($action === 'pin' || $action === 'system' || $action === 'clear') {
 	require_once('../db.php');
 	$maskID = isset($_SESSION['mask']) ? $_SESSION['mask'] : null;
 	if ($maskID === null) tp_json_out(array('error' => 'No mask'), 400);
+
+	if ($action === 'clear') {
+		// {"systemID": n} clears one system, {"all": true} the whole mask.
+		$raw = json_decode((string) file_get_contents('php://input'), true);
+		if (!empty($raw['all'])) {
+			$stmt = $mysql->prepare('DELETE FROM system_intel WHERE maskID = :maskID');
+			$ok = $stmt->execute(array(':maskID' => $maskID));
+		} else {
+			$systemID = isset($raw['systemID']) ? (int) $raw['systemID'] : 0;
+			if ($systemID <= 0) tp_json_out(array('error' => 'Bad system'), 400);
+			$stmt = $mysql->prepare('DELETE FROM system_intel WHERE maskID = :maskID AND systemID = :systemID');
+			$ok = $stmt->execute(array(':maskID' => $maskID, ':systemID' => $systemID));
+		}
+		tp_json_out(array('result' => (bool) $ok, 'cleared' => $ok ? $stmt->rowCount() : 0));
+	}
 
 	if ($action === 'pin') {
 		$raw = json_decode((string) file_get_contents('php://input'), true);
