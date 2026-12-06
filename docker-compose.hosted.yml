@@ -64,7 +64,7 @@ services:
     restart: unless-stopped
 
   # Scheduled jobs from crontab-tw.txt: account_update and structures every 3 minutes,
-  # system_activity and wars every hour, the system_activity prune once a day.
+  # system_activity and wars every hour, the system_activity prune and the SDE check once a day.
   cron:
     build: .docker/php-fpm
     environment: *app-env
@@ -90,6 +90,7 @@ services:
           fi
           if [ "$$day" != "$$last_day" ]; then
             php system_activity_prune.cron.php || echo "system_activity_prune failed"
+            php sde.cron.php || echo "sde failed"
             last_day=$$day
           fi
           sleep 180

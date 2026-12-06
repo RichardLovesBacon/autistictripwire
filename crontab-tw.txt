@@ -24,6 +24,12 @@
 # details from ESI; later runs mostly hit the cache.
 23 * * * * docker exec -t php-fpm php /opt/app/wars.cron.php >> /tmp/tw-wars.log 2>&1
 
+# Universe data (systems, regions, stargates, ship masses in public/js/combine.js)
+# from EVE's Static Data Export (sde.cron.php). Daily, after downtime. Only
+# downloads tables that changed and only rewrites combine.js when the data did.
+# public/js must be writable by the user the container runs PHP as.
+37 11 * * * docker exec -t php-fpm php /opt/app/sde.cron.php >> /tmp/tw-sde.log 2>&1
+
 # ESI account and character tracking refresh.
 */3 * * * * docker exec -t php-fpm php /opt/app/account_update.cron.php >> /tmp/tw-account.log 2>&1
 
