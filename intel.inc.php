@@ -311,3 +311,74 @@ function tp_intel_newest($list, $n) {
 	krsort($out); // killmail IDs rise with time
 	return array_slice($out, 0, $n, true);
 }
+
+// ---------------------------------------------------------------------------
+// Shared intel map: what a scout's paste stores for the mask. The browser
+// sends it, other pilots on the mask see it, so every field is rebuilt here
+// with fixed types and lengths, and tag labels come from tp_intel_tag_meta()
+// rather than from the client.
+
+if (!defined('TP_INTEL_PIN_MAX_AGE')) define('TP_INTEL_PIN_MAX_AGE', 7200);
+
+function tp_intel_clean_pin($pilots) {
+	$str = function($v, $max = 100) { return is_scalar($v) ? mb_substr(trim((string) $v), 0, $max) : ''; };
+	$int = function($v) { return is_numeric($v) ? (int) $v : 0; };
+	$num = function($v) { return is_numeric($v) ? (float) $v : 0.0; };
+	$ref = function($v) use ($str, $int) {
+		return is_array($v) && $int(isset($v['id']) ? $v['id'] : 0) > 0 ? array('id' => $int($v['id']), 'name' => $str(isset($v['name']) ? $v['name'] : '')) : null;
+	};
+	$meta = tp_intel_tag_meta();
+	$out = array();
+	foreach (is_array($pilots) ? array_slice($pilots, 0, TP_INTEL_MAX_PILOTS) : array() as $p) {
+		if (!is_array($p) || $int(isset($p['id']) ? $p['id'] : 0) <= 0) continue;
+		$ships = array();
+		foreach (isset($p['ships']) && is_array($p['ships']) ? array_slice($p['ships'], 0, 5) : array() as $s) {
+			if ($r = $ref($s)) $ships[] = $r;
+		}
+		$stats = null;
+		if (isset($p['stats']) && is_array($p['stats'])) {
+			$s = $p['stats'];
+			$top = array();
+			foreach (isset($s['topShips']) && is_array($s['topShips']) ? array_slice($s['topShips'], 0, 5) : array() as $t) {
+				if (is_array($t) && ($r = $ref($t))) $top[] = $r + array('kills' => $int(isset($t['kills']) ? $t['kills'] : 0));
+			}
+			$stats = array(
+				'known' => !empty($s['known']),
+				'kills' => $int(isset($s['kills']) ? $s['kills'] : 0), 'losses' => $int(isset($s['losses']) ? $s['losses'] : 0),
+				'iskDestroyed' => $num(isset($s['iskDestroyed']) ? $s['iskDestroyed'] : 0), 'iskLost' => $num(isset($s['iskLost']) ? $s['iskLost'] : 0),
+				'solo' => $int(isset($s['solo']) ? $s['solo'] : 0), 'danger' => max(0, min(100, $int(isset($s['danger']) ? $s['danger'] : 0))),
+				'gang' => max(0, min(100, $int(isset($s['gang']) ? $s['gang'] : 0))), 'recentKills' => $int(isset($s['recentKills']) ? $s['recentKills'] : 0),
+				'lastActiveMonth' => isset($s['lastActiveMonth']) && is_string($s['lastActiveMonth']) && preg_match('/^\d{4}-\d{2}$/', $s['lastActiveMonth']) ? $s['lastActiveMonth'] : null,
+				'topShips' => $top,
+				'secStatus' => isset($s['secStatus']) && is_numeric($s['secStatus']) ? round((float) $s['secStatus'], 1) : null,
+			);
+		}
+		$profile = null;
+		if (isset($p['profile']) && is_array($p['profile'])) {
+			$pr = $p['profile'];
+			$tags = array();
+			foreach (isset($pr['tags']) && is_array($pr['tags']) ? $pr['tags'] : array() as $t) {
+				$k = is_array($t) && isset($t['key']) && is_string($t['key']) ? $t['key'] : '';
+				if (!isset($meta[$k])) continue;
+				$tags[] = array('key' => $k, 'label' => $meta[$k][0], 'level' => $meta[$k][1], 'title' => $meta[$k][2], 'count' => max(1, $int(isset($t['count']) ? $t['count'] : 1)));
+			}
+			$fly = array('corporations' => array(), 'alliances' => array());
+			foreach (array_keys($fly) as $kind) {
+				foreach (isset($pr['flyWith'][$kind]) && is_array($pr['flyWith'][$kind]) ? array_slice($pr['flyWith'][$kind], 0, 5) : array() as $o) {
+					if (is_array($o) && ($r = $ref($o))) $fly[$kind][] = $r + array('kills' => $int(isset($o['kills']) ? $o['kills'] : 0), 'share' => (float) max(0, min(1, round($num(isset($o['share']) ? $o['share'] : 0), 2))));
+				}
+			}
+			$profile = array(
+				'tags' => $tags, 'flyWith' => $fly,
+				'avgFleet' => isset($pr['avgFleet']) && is_numeric($pr['avgFleet']) ? round((float) $pr['avgFleet'], 1) : null,
+				'sample' => array('kills' => $int(isset($pr['sample']['kills']) ? $pr['sample']['kills'] : 0), 'losses' => $int(isset($pr['sample']['losses']) ? $pr['sample']['losses'] : 0)),
+			);
+		}
+		$out[] = array(
+			'id' => $int($p['id']), 'name' => $str(isset($p['name']) ? $p['name'] : '', 37),
+			'ships' => $ships, 'corporation' => $ref(isset($p['corporation']) ? $p['corporation'] : null), 'alliance' => $ref(isset($p['alliance']) ? $p['alliance'] : null),
+			'stats' => $stats, 'profile' => $profile,
+		);
+	}
+	return $out;
+}

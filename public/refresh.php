@@ -387,6 +387,19 @@ $result = $stmt->fetchAll(PDO::FETCH_CLASS);
 $output['flares']['flares'] = $result;
 $output['flares']['last_modified'] = date('m/d/Y H:i:s e', $result ? strtotime($result[0]->time) : time());
 
+// Shared intel map index: which systems have scout intel, and when it was
+// pasted. Clients fetch an entry (intel_api.php?action=system) only when its
+// time changes, so this stays small.
+try {
+	$stmt = $mysql->prepare('SELECT systemID, UNIX_TIMESTAMP(time) AS time FROM system_intel WHERE maskID = :maskID AND time > NOW() - INTERVAL 2 HOUR');
+	$stmt->bindValue(':maskID', $maskID);
+	if ($stmt->execute()) {
+		$output['systemIntel'] = array('now' => time(), 'systems' => array_map(function($r) { return array('systemID' => (int) $r['systemID'], 'time' => (int) $r['time']); }, $stmt->fetchAll(PDO::FETCH_ASSOC)));
+	}
+} catch (PDOException $e) {
+	// Table not created yet (db-update.php runs on the next page load).
+}
+
 $output['proccessTime'] = sprintf('%.4f', microtime(true) - $startTime);
 
 require_once('../ping.inc.php');

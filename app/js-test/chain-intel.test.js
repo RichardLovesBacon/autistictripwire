@@ -40,3 +40,48 @@ describe('Chain map intel', () => {
 		assert.ok(/Flag a tracked character/.test(ci.start().note));
 	});
 });
+
+describe('Chain map intel sharing', () => {
+	const calls = [];
+	const T = Math.floor(Date.now() / 1000);
+	before(() => {
+		global.fetch = (url, opts) => {
+			calls.push({ url, opts });
+			if (url.indexOf('action=system') !== -1) {
+				const id = /systemID=(\d+)/.exec(url)[1];
+				return Promise.resolve({ ok: true, json: () => Promise.resolve({ systemID: +id, scout: 'Scout', time: T, now: T, pilots: [pilot('p', known(90, 2))] }) });
+			}
+			return Promise.resolve({ ok: true, json: () => Promise.resolve({ result: true }) });
+		};
+	});
+	after(() => { delete global.fetch; });
+
+	it('posts a pin and shows it locally at once', () => {
+		calls.length = 0;
+		ci.result({ systemID: '31000005', systemName: 'J123456', scout: 'Me', at: Date.now() }, [pilot('a', known(10, 0))]);
+		assert.strictEqual(calls.length, 1);
+		assert.ok(/action=pin/.test(calls[0].url));
+		const body = JSON.parse(calls[0].opts.body);
+		assert.strictEqual(body.systemID, 31000005);
+		assert.strictEqual(body.pilots[0].name, 'a');
+		assert.ok(ci.entries()['31000005']);
+	});
+	it('fetches entries the index says changed, and keeps a fresh local pin', async () => {
+		calls.length = 0;
+		ci.sync({ now: Math.floor(Date.now() / 1000), systems: [{ systemID: 30000142, time: T }] });
+		assert.strictEqual(calls.length, 1);
+		assert.ok(/systemID=30000142/.test(calls[0].url));
+		await new Promise(r => setTimeout(r, 10));
+		assert.strictEqual(ci.entries()['30000142'].pilots.length, 1);
+		assert.ok(ci.entries()['31000005'], 'just-pinned system survives an index that does not list it yet');
+		// Same time again: no refetch
+		calls.length = 0;
+		ci.sync({ now: Math.floor(Date.now() / 1000), systems: [{ systemID: 30000142, time: T }, { systemID: 31000005, time: T + 1 }] });
+		assert.ok(calls.every(c => !/30000142/.test(c.url)));
+	});
+	it('drops systems the index no longer lists', async () => {
+		await new Promise(r => setTimeout(r, 10));
+		ci.sync({ now: Math.floor(Date.now() / 1000), systems: [] });
+		assert.deepStrictEqual(Object.keys(ci.entries()), []);
+	});
+});

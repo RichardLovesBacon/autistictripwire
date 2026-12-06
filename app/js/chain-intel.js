@@ -1,4 +1,4 @@
-// Intel on the chain map.
+// Intel on the chain map, shared across the mask.
 //
 // A tracked character can be flagged as the scout (the magnifier on its card
 // under the header portrait). Whatever is pasted into the Intel pane is then
@@ -6,24 +6,58 @@
 // shows a badge on that system: how many pilots, coloured by the worst of
 // them (red: dangerous pilots or cyno/bait/black-ops tags; amber: active
 // PvP pilots; green: nothing scary, likely targets). Hover for the list,
-// click to open it in the Intel pane again.
+// click to open it in the Intel pane again. Anyone on the mask sees it.
 //
-// Kept in this browser (localStorage) for two hours; a new paste in the same
-// system replaces the old one.
+// Shared with the whole mask: a paste is saved on the server
+// (intel_api.php?action=pin, table system_intel) and every refresh carries an
+// index of pinned systems and their times (refresh.php "systemIntel"); an
+// entry is fetched only when its time changes. Kept for two hours, faded
+// after 30 minutes; a new paste in the same system replaces the old one.
 tripwire.chainIntel = (function() {
 	"use strict";
-	var KEY = "tripwire.chainIntel";
 	var MAX_AGE = 2 * 3600 * 1000, STALE_AGE = 30 * 60 * 1000;
+	var cache = {};      // systemID -> {at, time, systemName, scout, pilots}
+	var fetching = {};   // systemID -> server time being fetched
+	var localPins = {};  // systemID -> when this browser pinned it (kept until the server index shows it)
 
-	function load(now) {
-		var all = {};
-		try { all = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { all = {}; }
+	function entries(now) {
 		now = now || Date.now();
-		Object.keys(all).forEach(function(id) { if (!all[id] || now - all[id].at > MAX_AGE) { delete all[id]; } });
-		return all;
+		Object.keys(cache).forEach(function(id) { if (now - cache[id].at > MAX_AGE) { delete cache[id]; } });
+		return cache;
 	}
-	function save(all) {
-		try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* storage full or disabled */ }
+
+	function systemName(id) {
+		var sys = typeof systemAnalysis !== "undefined" ? systemAnalysis.analyse(id) : null;
+		return (sys && sys.name) || String(id);
+	}
+
+	/** Index from refresh.php: {now, systems: [{systemID, time}]} (server clock, seconds). */
+	function sync(index) {
+		if (!index || !index.systems) { return; }
+		var offset = Date.now() - index.now * 1000, seen = {}, changed = false;
+		index.systems.forEach(function(row) {
+			var id = String(row.systemID);
+			seen[id] = true;
+			delete localPins[id];
+			var have = cache[id];
+			if ((have && have.time === row.time) || fetching[id] === row.time) { return; }
+			fetching[id] = row.time;
+			fetch("intel_api.php?action=system&systemID=" + encodeURIComponent(id), { credentials: "same-origin", headers: { Accept: "application/json" } })
+				.then(function(r) { return r.ok ? r.json() : null; })
+				.then(function(d) {
+					if (fetching[id] !== row.time) { return; }
+					delete fetching[id];
+					if (!d || !d.pilots) { return; }
+					cache[id] = { at: d.time * 1000 + offset, time: d.time, systemName: systemName(id), scout: d.scout || d.by || "", pilots: d.pilots };
+					render();
+				}, function() { delete fetching[id]; });
+		});
+		Object.keys(fetching).forEach(function(id) { if (!seen[id]) { delete fetching[id]; } });
+		Object.keys(cache).forEach(function(id) {
+			// Gone from the index (expired, or replaced by an empty paste), unless this browser only just pinned it.
+			if (!seen[id] && !(localPins[id] && Date.now() - localPins[id] < 60000)) { delete cache[id]; changed = true; }
+		});
+		if (changed) { render(); }
 	}
 
 	// --- Pure helpers (unit tested) ---
@@ -59,7 +93,7 @@ tripwire.chainIntel = (function() {
 		});
 	}
 
-	/** Only what the badge and the pane need, so localStorage stays small. */
+	/** Only what the badge and the pane need, so the shared copy stays small. */
 	function slim(p) {
 		return {
 			id: p.id, name: p.name, ships: p.ships || [], corporation: p.corporation || null, alliance: p.alliance || null,
@@ -109,8 +143,7 @@ tripwire.chainIntel = (function() {
 		if (!id) { return null; }
 		var c = tripwire.esi.characters[id];
 		if (!c.systemID) { return { error: (c.characterName || "The scout") + "'s location isn't known yet" }; }
-		var sys = typeof systemAnalysis !== "undefined" ? systemAnalysis.analyse(c.systemID) : null;
-		return { systemID: String(c.systemID), systemName: (sys && sys.name) || c.systemName || String(c.systemID), scout: c.characterName || "" };
+		return { systemID: String(c.systemID), systemName: systemName(c.systemID) || c.systemName, scout: c.characterName || "" };
 	}
 
 	// --- Hooks the Intel pane calls (public/js/tools/intel.js) ---
@@ -119,22 +152,31 @@ tripwire.chainIntel = (function() {
 		var ctx = scoutContext();
 		if (!ctx) { return { note: "Flag a tracked character as scout to pin intel to the chain map." }; }
 		if (ctx.error) { return { note: ctx.error + ", so this isn't pinned to the map." }; }
-		return { context: ctx, note: "Pinned to " + ctx.systemName + " (scout " + ctx.scout + ")." };
+		return { context: ctx, note: "Pinned to " + ctx.systemName + " for the mask (scout " + ctx.scout + ")." };
 	}
 
 	function result(ctx, pilots) {
 		if (!ctx || !ctx.systemID) { return; }
-		var all = load();
-		all[ctx.systemID] = { at: ctx.at || Date.now(), systemName: ctx.systemName, scout: ctx.scout, pilots: pilots.map(slim) };
-		save(all);
+		var slimmed = pilots.map(slim);
+		// Show it here at once; the server copy reaches everyone else on the next refresh.
+		cache[ctx.systemID] = { at: ctx.at || Date.now(), time: null, systemName: ctx.systemName, scout: ctx.scout, pilots: slimmed };
+		localPins[ctx.systemID] = Date.now();
 		render();
+		if (typeof fetch === "undefined") { return; }
+		fetch("intel_api.php?action=pin", {
+			method: "POST", credentials: "same-origin",
+			headers: { "Content-Type": "application/json", Accept: "application/json" },
+			body: JSON.stringify({ systemID: Number(ctx.systemID), scout: ctx.scout, pilots: slimmed })
+		}).then(function(r) {
+			if (!r.ok && typeof Notify !== "undefined") { Notify.trigger("Couldn't share intel for " + ctx.systemName + " with the mask (" + r.status + ")", "red", 6000); }
+		}, function() {});
 	}
 
 	// --- Chain map badges ---
 
 	function render() {
 		if (typeof document === "undefined" || typeof $ === "undefined") { return; }
-		var all = load(), now = Date.now();
+		var all = entries(), now = Date.now();
 		$("#chainMap .node-intel").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } }).remove();
 		$("#chainMap [data-nodeid]").each(function() {
 			var id = this.getAttribute("data-nodeid"), entry = all[id];
@@ -156,17 +198,16 @@ tripwire.chainIntel = (function() {
 		$(document).on("click", "#chainMap .node-intel", function(e) {
 			e.preventDefault();
 			e.stopPropagation();
-			var entry = load()[this.getAttribute("data-systemid")];
+			var entry = entries()[this.getAttribute("data-systemid")];
 			if (entry && window.tpIntel && window.tpIntel.show) { window.tpIntel.show(entry); }
 		});
-		// Re-render as badges age, and after other tabs change the store.
+		// Re-render as badges age.
 		setInterval(render, 60 * 1000);
-		window.addEventListener("storage", function(e) { if (e.key === KEY) { render(); } });
 		window.tpIntelHooks = { start: start, result: result };
 	}
 
 	return {
-		render: render, start: start, result: result, scoutID: scoutID,
-		pilotLevel: pilotLevel, summarise: summarise, sorted: sorted, tooltip: tooltip, load: load
+		render: render, start: start, result: result, sync: sync, scoutID: scoutID, entries: entries,
+		pilotLevel: pilotLevel, summarise: summarise, sorted: sorted, tooltip: tooltip
 	};
 })();
