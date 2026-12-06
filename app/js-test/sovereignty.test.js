@@ -11,8 +11,13 @@ const overlay = {
 	names: { 1354830081: 'Goonswarm <Federation>', 98000009: 'Some Corp', 99000001: 'Defender Alliance' },
 	campaigns: [{ systemID: 30004759, type: 'ihub_defense', label: 'Sov hub', start: now + 5400, defenderID: 99000001, defenderScore: 0.6, attackersScore: 0.4 }],
 	incursions: [{ constellationID: 1, factionID: 500019, state: 'established', influence: 0.45, boss: true, staging: 30000001, systems: [30000001, 30000002] }],
+	skyhooks: {
+		30000003: [{ planetID: 40000001, start: now - 600, end: now + 1200 }, { planetID: 40000002, start: now + 7200, end: now + 9000 }],
+		30000004: [{ planetID: 40000003, start: now + 3600, end: now + 5400 }]
+	},
 	now: now
 };
+overlay.names[40000001] = 'Aaa I';
 const system = id => ({ systemID: id, systemTypeModifiers: [] });
 
 describe('Sovereignty and incursions overlay', () => {
@@ -48,5 +53,16 @@ describe('Sovereignty and incursions overlay', () => {
 		assert.ok(other.systemTypeModifiers[0].indexOf('☣') >= 0);
 		assert.ok(sovereignty.incursionTip(overlay.incursions[0], 30000001).indexOf('staging') >= 0);
 		assert.ok(sovereignty.incursionTip(overlay.incursions[0], 30000002).indexOf('45%') >= 0);
+	});
+
+	it('marks raidable skyhooks, highlighted while a theft window is open', () => {
+		const open = system(30000003); sovereignty.mutate(open, 30000003);
+		const later = system(30000004); sovereignty.mutate(later, 30000004);
+		assert.ok(open.systemTypeModifiers[0].indexOf('skyhook-raid is-open') >= 0, open.systemTypeModifiers[0]);
+		assert.ok(later.systemTypeModifiers[0].indexOf('skyhook-raid"') >= 0, later.systemTypeModifiers[0]);
+		const tip = sovereignty.skyhookTip(overlay.skyhooks[30000003], now);
+		assert.ok(tip.indexOf('Raidable skyhooks') >= 0 && tip.indexOf('Aaa I: open now, closes in 20m') >= 0, tip);
+		assert.ok(tip.indexOf('Planet 40000002: opens') >= 0 && tip.indexOf('(in 2h 0m)') >= 0, tip);
+		assert.strictEqual(sovereignty.skyhookOpen(overlay.skyhooks[30000004], now), false);
 	});
 });
