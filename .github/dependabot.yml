@@ -1,0 +1,12 @@
+# Dependabot security updates are switched on in the repo settings and open a PR
+# whenever a dependency has a known vulnerability. This file adds a monthly
+# check that keeps the GitHub Actions used in CI current, grouped into one PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
