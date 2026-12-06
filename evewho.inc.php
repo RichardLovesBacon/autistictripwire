@@ -7,17 +7,29 @@
 //   /api/corpdeparted/{corp}   same shape
 // 500 rows a page; pagination = {page, limit, total, pages, has_next, has_previous}.
 // Docs: https://github.com/zKillboard/evewho
+// EVE Who answers 404 with an empty body for NPC corporations (it doesn't
+// track their members) and for corps or alliances it hasn't seen yet.
 // Limit: 10 requests per 30 seconds, so requests from the whole install are
 // serialised and spaced TP_EVEWHO_SPACING_MS apart, and answers are cached.
 
 if (!defined('TP_EVEWHO_SPACING_MS')) define('TP_EVEWHO_SPACING_MS', 3100);
 if (!defined('TP_EVEWHO_TTL')) define('TP_EVEWHO_TTL', 6 * 3600);
+if (!defined('TP_EVEWHO_MISS_TTL')) define('TP_EVEWHO_MISS_TTL', 3600);
+
+/** NPC corporations (starter, school and faction corps) have IDs 1,000,000 to 1,999,999. */
+function tp_evewho_npc_corp($id) {
+	$id = (int) $id;
+	return $id >= 1000000 && $id < 2000000;
+}
 
 /** One EVE Who API call, spaced and cached like tp_zkill(). */
 function tp_evewho($path, $ttl = TP_EVEWHO_TTL) {
 	$url = 'https://evewho.com/api' . $path;
 	$key = tp_cache_dir() . '/' . sha1('GET ' . $url . ' ') . '.json';
 	if (is_file($key) && time() - filemtime($key) < $ttl) return tp_http('GET', $url, null, $ttl);
+	// A 404 is remembered for an hour, so asking again doesn't wait in the queue.
+	$miss = tp_cache_dir() . '/' . sha1('GET ' . $url . ' ') . '.404';
+	if (is_file($miss) && time() - filemtime($miss) < TP_EVEWHO_MISS_TTL) return array('status' => 404, 'json' => null, 'cached' => true, 'error' => 'not on EVE Who');
 
 	$lock = fopen(tp_cache_dir() . '/evewho.lock', 'c+');
 	if ($lock) flock($lock, LOCK_EX);
@@ -32,6 +44,7 @@ function tp_evewho($path, $ttl = TP_EVEWHO_TTL) {
 		$r = tp_http('GET', $url, null, $ttl);
 		if ($lock) { ftruncate($lock, 0); rewind($lock); fwrite($lock, (string) microtime(true)); fflush($lock); }
 		if ($r['status'] === 429) @file_put_contents(tp_cache_dir() . '/evewho.backoff', (string) (microtime(true) + 60));
+		if ($r['status'] === 404) { @touch($miss); $r['error'] = 'not on EVE Who'; }
 		return $r;
 	} finally {
 		if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
@@ -100,7 +113,9 @@ function tp_evewho_newest_page($path, $field, $now) {
 function tp_evewho_corp_summary($corpID, $now = null) {
 	$now = $now === null ? time() : $now;
 	$corpID = (int) $corpID;
+	if (tp_evewho_npc_corp($corpID)) return tp_evewho_untracked($corpID, 'NPC corporation: EVE Who doesn\'t track its members');
 	$list = tp_evewho('/corplist/' . $corpID);
+	if ($list['status'] === 404) return tp_evewho_untracked($corpID, 'EVE Who has no record of this corporation yet');
 	$joined = tp_evewho_newest_page('/corpjoined/' . $corpID, 'start_date', $now);
 	$left = tp_evewho_newest_page('/corpdeparted/' . $corpID, 'end_date', $now);
 	$errors = array();
@@ -127,6 +142,7 @@ function tp_evewho_corp_summary($corpID, $now = null) {
 
 	return array(
 		'id' => $corpID,
+		'tracked' => true,
 		'members' => tp_evewho_count($list['json']),
 		'joined' => array('days' => 30, 'count' => $j['within'], 'more' => $j['more'], 'recent' => $people($j['recent'])),
 		'departed' => array('days' => 30, 'count' => $d['within'], 'more' => $d['more'], 'recent' => $departed),
@@ -135,9 +151,16 @@ function tp_evewho_corp_summary($corpID, $now = null) {
 	);
 }
 
-/** Alliance member count. */
+/** A corp summary with nothing in it, for corps EVE Who can't tell us about. */
+function tp_evewho_untracked($corpID, $note) {
+	$none = array('days' => 30, 'count' => 0, 'more' => false, 'recent' => array());
+	return array('id' => (int) $corpID, 'tracked' => false, 'note' => $note, 'members' => null, 'joined' => $none, 'departed' => $none,
+		'errors' => array(), 'link' => 'https://evewho.com/corporation/' . (int) $corpID);
+}
+
+/** Alliance member count (null, without an error, when EVE Who doesn't know the alliance). */
 function tp_evewho_alliance_summary($allianceID) {
 	$r = tp_evewho('/allilist/' . (int) $allianceID);
-	return array('id' => (int) $allianceID, 'members' => tp_evewho_count($r['json']), 'error' => is_array($r['json']) ? null : $r['error'],
+	return array('id' => (int) $allianceID, 'members' => tp_evewho_count($r['json']), 'error' => is_array($r['json']) || $r['status'] === 404 ? null : $r['error'],
 		'link' => 'https://evewho.com/alliance/' . (int) $allianceID);
 }
