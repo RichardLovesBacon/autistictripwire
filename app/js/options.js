@@ -1,5 +1,5 @@
 var options = new function() {
-	var localOverrides = ["grid"];
+	var localOverrides = ["grid", "gridVersion"];
 	var localOptions = JSON.parse(localStorage.getItem("tripwire_options"));
 	var saveTimer;
 
@@ -9,6 +9,8 @@ var options = new function() {
 	this.uiscale = 1.0;
 	this.favorites = [];
 	this.grid = {};
+	this.gridVersion = 0;
+	this.panels = {};
 	this.tracking = {active: "new", characterOptions: {}};
 	this.masks = {active: init.corporationID + ".2"};
 	this.chain = {gridlines: true, aura: true, lineWeight: 1.0, scrollWithoutCtrl: false, active: 0, tabs: [], "node-reference": "type", zoom: 1.0, sigNameLocation: 'name', routingLimit: 15, routeSecurity: 'shortest', routeIgnore: { enabled: false, systems: [ 'Tama', 'Rancer' ] }, renderer: 'radial', nodeSpacing: { x: 1.0, y: 1.0 }, killFeed: { badges: true, alerts: true } };
@@ -26,6 +28,9 @@ var options = new function() {
 		var options = JSON.stringify(window.options.get());
 
 		localStorage.setItem("tripwire_options", options);
+		// apply() re-reads the local overrides from this copy, so keep it in
+		// step; otherwise it puts back the layout from when the page loaded.
+		localOptions = JSON.parse(options);
 
 		return $.ajax({
 			url: "options.php",
@@ -91,17 +96,10 @@ var options = new function() {
 			}
 		}
 
-		// Grid layout (detect old IGB setting options)
-		if (this.grid.hasOwnProperty("oog") && Object.keys(this.grid.oog||{}).length) {
-			$.each(this.grid.oog, function() {
-				$("#"+this.id).attr({"data-col": this.col, "data-row": this.row, "data-sizex": this.size_x, "data-sizey": this.size_y})
-					.css({width: this.width, height: this.height});
-			});
-		} else if (Object.keys(this.grid||{}).length) {
-			$.each(this.grid, function() {
-				$("#"+this.id).attr({"data-col": this.col, "data-row": this.row, "data-sizex": this.size_x, "data-sizey": this.size_y})
-					.css({width: this.width, height: this.height});
-			});
+		// Grid layout: placed by layout.js, which also redoes the cell sizes
+		// in case the UI scale changed.
+		if (typeof layout !== "undefined" && layout.rebuild) {
+			layout.rebuild();
 		}
 
 		// Make sure favorites are all ints and not strings
