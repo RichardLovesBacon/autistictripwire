@@ -221,6 +221,16 @@ The `cron` container runs `structures.cron.php` every 3 minutes. Check it
 with `docker compose -f docker-compose.hosted.yml logs cron | grep -i structures`.
 The panel's footer says which characters are being read, and why any are not.
 
+## Live kill feed
+
+The `killfeed` container reads zKillboard's live kill stream into the
+database for the chain map's kill badges and alerts and the Route panel's camp
+check (details in the [README](README.md#live-kill-feed)). It starts with the
+stack; there is nothing to configure. It keeps 24 hours of kills; set
+`KILLFEED_KEEP_HOURS` in `.env` to change that. Check it with
+`docker compose -f docker-compose.hosted.yml logs killfeed`: every 10 minutes it
+logs how many kills it stored.
+
 ## Security
 
 What this setup does for you:

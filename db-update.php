@@ -149,6 +149,32 @@ $db_update_diffs = [
 			UNIQUE KEY `corp_dedupe` (`corporationID`, `dedupe`),
 			KEY `eventTime` (`eventTime`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// Live kills from zKillboard's R2Z2 stream (killfeed.inc.php, killfeed.worker.php).
+		// Every kill in New Eden for the last KILLFEED_KEEP_HOURS (default 24); the
+		// worker prunes older rows. data = trimmed ESI killmail + zkb block, JSON.
+		['name' => 'live kills', 'diff' => 'CREATE TABLE if not exists `live_kills` (
+			`killID` bigint NOT NULL,
+			`systemID` int NOT NULL,
+			`killTime` int NOT NULL,
+			`shipTypeID` int NOT NULL DEFAULT 0,
+			`value` double NOT NULL DEFAULT 0,
+			`npc` tinyint NOT NULL DEFAULT 0,
+			`pod` tinyint NOT NULL DEFAULT 0,
+			`onGate` tinyint NOT NULL DEFAULT 0,
+			`attackers` smallint NOT NULL DEFAULT 0,
+			`data` mediumtext NOT NULL,
+			PRIMARY KEY (`killID`),
+			KEY `system_time` (`systemID`, `killTime`),
+			KEY `killTime` (`killTime`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// Where the R2Z2 reader is in the stream, and when it last polled (its heartbeat).
+		['name' => 'killfeed state', 'diff' => 'CREATE TABLE if not exists `killfeed_state` (
+			`id` tinyint NOT NULL,
+			`sequence` bigint NOT NULL,
+			`polledAt` int NOT NULL DEFAULT 0,
+			`lastKillAt` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time

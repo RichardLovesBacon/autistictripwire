@@ -792,6 +792,20 @@ $system = $_REQUEST['system'] ?? '';
 						</td>
 					</tr>
 					<tr>
+						<th>Show Live Kills on Chain Map:</th>
+						<td>
+							<input type="radio" name="killFeedBadges" id="killFeedBadges-yes" value="true" /><label for="killFeedBadges-yes"> Yes</label>
+							<input type="radio" name="killFeedBadges" id="killFeedBadges-no" value="false" /><label for="killFeedBadges-no"> No</label>
+						</td>
+					</tr>
+					<tr>
+						<th>Alert on New Kills in Chain:</th>
+						<td>
+							<input type="radio" name="killFeedAlerts" id="killFeedAlerts-yes" value="true" /><label for="killFeedAlerts-yes"> Yes</label>
+							<input type="radio" name="killFeedAlerts" id="killFeedAlerts-no" value="false" /><label for="killFeedAlerts-no"> No</label>
+						</td>
+					</tr>
+					<tr>
 						<th>Chain Map Node Reference:</th>
 						<td>
 							<input type="radio" name="node-reference" id="node-reference-type" value="type" /><label for="node-reference-type"> Wormhole Type</label>

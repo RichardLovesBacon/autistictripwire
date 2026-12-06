@@ -66,6 +66,20 @@ services:
       - "./:/opt/app"
 
   #################################################################
+  # LIVE KILL FEED (zKillboard R2Z2 -> live_kills, killfeed.worker.php)
+  #################################################################
+  killfeed:
+    build: .docker/php-fpm
+    container_name: killfeed
+    networks:
+      - tripwire
+    volumes:
+      - "./:/opt/app"
+    working_dir: /opt/app
+    command: ["php", "killfeed.worker.php"]
+    restart: unless-stopped
+
+  #################################################################
   # OFFICIAL MYSQL 8.0.40 SERVICE
   #################################################################
   mysql:
