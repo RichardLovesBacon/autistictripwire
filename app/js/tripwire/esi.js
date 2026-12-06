@@ -60,7 +60,14 @@ tripwire.esi = function() {
                     character.locationDate = moment(jqXHR.getResponseHeader("last-modified"), "ddd, DD MMMM YYYY HH:mm:ss").format();
 
                     if (character.systemID != data.solar_system_id) {
+                        const previousSystemID = character.systemID;
                         character.systemID = data.solar_system_id || null;
+
+                        // The primary character is automapped through tripwire.EVE below; other
+                        // characters in the tracked group are automapped here
+                        if (previousSystemID && character.systemID && options.tracking.active != this.characterID && tracking.isGrouped(this.characterID)) {
+                            tripwire.autoMapper(previousSystemID, character.systemID, character);
+                        }
 						const system = systemAnalysis.analyse(data.solar_system_id);
                         character.systemName = system ? system.name : null;
 

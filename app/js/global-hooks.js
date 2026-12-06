@@ -717,9 +717,7 @@ $("#chainParent").contextmenu({
 				break;
 			case "setDestAll":
 			case "addWayAll":
-				for(const characterId in tripwire.esi.characters) {
-					tripwire.esi.setDestination(id, characterId, ui.cmd == "setDestAll");
-				}
+				tracking.groupNavigate(id, ui.cmd == "setDestAll");
 				break;
 			case "showMap":
 				// CCPEVE.showMap(id);
@@ -770,20 +768,18 @@ $("#chainParent").contextmenu({
 		var systemID = $(ui.target[0]).closest("[data-nodeid]").data("nodeid");
 		const systemName = tripwire.systems[systemID].name;
 
-		// Add check for k-space
-		if (tripwire.systems[systemID].class || !tripwire.esi.characters[options.tracking.active]) {
-			$(this).contextmenu("enableEntry", "setDest", false);
-			$(this).contextmenu("enableEntry", "addWay", false);
-			$(this).contextmenu("enableEntry", "setDestAll", false);
-			$(this).contextmenu("enableEntry", "addWayAll", false);
-			$(this).contextmenu("enableEntry", "showMap", false);
-		} else {
-			$(this).contextmenu("enableEntry", "setDest", true);
-			$(this).contextmenu("enableEntry", "addWay", true);
-			$(this).contextmenu("enableEntry", "setDestAll", true);
-			$(this).contextmenu("enableEntry", "addWayAll", true);
-			$(this).contextmenu("enableEntry", "showMap", false);
-		}
+		// Add check for k-space: single-character actions need a primary (active) character,
+		// group actions need at least one tracked character
+		const kspace = !tripwire.systems[systemID].class;
+		const hasPrimary = !!tripwire.esi.characters[options.tracking.active];
+		const groupCount = tracking.groupCharacters().length;
+		$(this).contextmenu("enableEntry", "setDest", kspace && hasPrimary);
+		$(this).contextmenu("enableEntry", "addWay", kspace && hasPrimary);
+		$(this).contextmenu("enableEntry", "setDestAll", kspace && groupCount > 0);
+		$(this).contextmenu("enableEntry", "addWayAll", kspace && groupCount > 0);
+		$(this).contextmenu("enableEntry", "showMap", false);
+		$('#setDestAllMenuItem').text('Set Destination (' + groupCount + ' Tracked)');
+		$('#addWayAllMenuItem').text('Add Waypoint (' + groupCount + ' Tracked)');
 		
 		// Add check for in-sig
 		if (wormholeID) {
