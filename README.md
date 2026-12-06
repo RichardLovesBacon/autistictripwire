@@ -20,7 +20,7 @@
 
 - Create a `tripwire` database using the export located in `.docker/mysql/tripwire.sql`
 - Upgrading an existing Tripwire database: back it up, then run `mysql --database=tripwire < tripwire_update.sql`. The script is cumulative and non-destructive (it never drops, truncates or recreates application tables) and can be re-run safely.
-- For development: create an EVE dump database, define it's name later in `config.php`. Download from: https://www.fuzzwork.co.uk/dump/ To download the latest use the following link: https://www.fuzzwork.co.uk/dump/mysql-latest.tar.bz2. You do not need a copy of the SDE to run Tripwire (since 1.21).
+- You do not need an EVE dump database (SDE) to run Tripwire. The universe data in `public/js/combine.js` (systems, regions, stargates, ship masses) refreshes itself from CCP's Static Data Export over HTTP once a day; see [Universe data from the SDE](#universe-data-from-the-sde). The old route, a Fuzzwork MySQL dump (https://www.fuzzwork.co.uk/dump/) named in `config.php` as `EVE_DUMP` and `tools/json_builder.php`, is only needed if you want to rebuild `combine.js` by hand.
 - Clone the Tripwire repo to where you are going to serve to the public OR manually download repo and copy files yourself
 - Copy `db.inc.example.php` to `db.inc.php` - modify file per your setup
 - Copy `config.example.php` to `config.php` - modify file per your setup
@@ -39,8 +39,13 @@
   esi-characters.read_notifications.v1 (optional, structure timers)
 - Settings go in the `config.php` file
 - Modify your web server to serve Tripwire from the `tripwire/public` folder so the files like `config.php` and `db.inc.php` are not accessible via URL
-- Setup a CRON or schedule for `system_activity.cron.php` to run at the top of every hour. CRON: `0 * * * * php /dir/to/system_activity.cron.php`
-- Setup a CRON or schedule for `account_update.cron.php` to run every 3 minutes or however often you want to check for corporation changes. CRON: `*/3 * * * * php /dir/to/account_update.cron.php`
+- Set up the scheduled jobs. `crontab-tw.txt` has all of them with comments (written for Docker; drop the `docker exec -t php-fpm` part on bare metal):
+  - `system_activity.cron.php` at the top of every hour: `0 * * * * php /dir/to/system_activity.cron.php`
+  - `account_update.cron.php` every 3 minutes, or however often you want to check for corporation changes: `*/3 * * * * php /dir/to/account_update.cron.php`
+  - `structures.cron.php` every 3 minutes, if you use [structure timers](#structure-timers): `*/3 * * * * php /dir/to/structures.cron.php`
+  - `wars.cron.php` hourly, for war targets in Intel: `23 * * * * php /dir/to/wars.cron.php`
+  - `sde.cron.php` daily after downtime, to keep the universe data current: `37 11 * * * php /dir/to/sde.cron.php`. `public/js/combine.js` must be writable by the user cron runs it as.
+  - `system_activity_prune.cron.php` daily: `17 4 * * * php /dir/to/system_activity_prune.cron.php`
 - Run `php killfeed.worker.php` as a long-running service (systemd, supervisor, or the Docker `killfeed` service) for live kills on the chain map and in the Route panel. It is not a cron job: it reads zKillboard's stream continuously. See [Live kill feed](#live-kill-feed).
 - If you are using SELinux: Tripwire needs access to the 'cache' directory inside the deployment directory, usually /var/www/tripwire. You need to make this a write-access directory via SELinux labelling: `semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/tripwire/cache(/.*)?"` - then relabel the directory `restorecon -R -v /var/www/tripwire`
 
@@ -55,12 +60,28 @@
 3. `docker compose -f docker-compose.local.yml up -d --build`
 4. Open http://localhost
 
-On first start the `db-seed` container loads the schema, `config.php` and `db.inc.php` are created from `.docker/local/` (they read `.env`), a `cron` container runs the scheduled jobs from `crontab-tw.txt`, and a `killfeed` container reads zKillboard's live kill stream.
+On first start the `db-seed` container loads the schema, `config.php` and `db.inc.php` are created from `.docker/local/` (they read `.env`), a `cron` container runs the scheduled jobs from `crontab-tw.txt` (account and structure updates, activity, wars, and the daily universe data refresh), and a `killfeed` container reads zKillboard's live kill stream.
 
 - Logs: `docker compose -f docker-compose.local.yml logs -f php-fpm cron killfeed`
 - Stop: `docker compose -f docker-compose.local.yml down` (data is kept)
 - Start over with an empty database: `docker compose -f docker-compose.local.yml down -v`
 - Database UI: `docker compose -f docker-compose.local.yml --profile tools up -d adminer`, then http://localhost:8081 (server `mysql`)
+
+### Where the intel comes from
+
+Tripwire pulls public EVE data from these sources. None of them need extra EVE scopes, and all requests go out from the server, cached, with your `USER_AGENT`.
+
+| Source | What it gives you | Where you see it | Runs from |
+|---|---|---|---|
+| zKillboard R2Z2 stream | Kills within seconds of happening | Chain map kill badges and alerts, Route panel camp check | `killfeed.worker.php` (the `killfeed` container) |
+| zKillboard API | Pilot kill stats | Intel | On demand |
+| ESI sovereignty, campaigns, incursions, raidable skyhooks | Who holds sov, sov fights, incursions, skyhooks open to theft | Chain map and System panel | On demand, cached 5 minutes to an hour |
+| ESI wars | Running wars | War target tags in Intel | `wars.cron.php`, hourly |
+| ESI character info and corp history | Character age, time in corp, previous corps | Intel | On demand, cached a day |
+| EVE Who | Corp member lists, recent joins and departures | Intel's **members** button | On demand, about one request every 3 seconds |
+| CCP Static Data Export | Systems, regions, stargates, ship masses | Everywhere (`public/js/combine.js`) | `sde.cron.php`, daily |
+
+Each one has its own section below.
 
 ### Pilot intel and price check
 
@@ -86,7 +107,7 @@ How it works: `killfeed.worker.php` runs continuously (the `killfeed` service in
 
 If the worker isn't running, nothing is drawn (an empty chain never reads as quiet when the feed is down) and the Route panel goes back to asking zKillboard. Check it with `docker compose -f docker-compose.local.yml logs killfeed`: it logs how many kills it stored every 10 minutes. `php killfeed.worker.php --once` reads until caught up and exits, for a quick test. The stored kills use roughly 30-60 MB for 24 hours.
 
-### Sovereignty, incursions, wars and pilot history
+### Sovereignty, incursions, skyhooks, wars and pilot history
 
 Public ESI data, no login or scopes needed (`universe.inc.php`):
 
@@ -97,7 +118,7 @@ Public ESI data, no login or scopes needed (`universe.inc.php`):
 - **War targets** in Intel: a pilot whose corp or alliance is at war with yours gets a red **War target** tag (amber **War soon** for a war that hasn't started yet), and counts as dangerous on the chain map's intel badge. `wars.cron.php` reads the newest wars from ESI every hour (the Docker `cron` container and `crontab-tw.txt` run it) and keeps the running ones in `cache/thirdparty/wars-active.json`. It reads up to 6,000 of the newest wars, so a very old war that is still running can be missed. The first run reads a few thousand war details; later runs mostly hit the cache.
 - **Pilot history** in Intel: under each pilot, how old the character is, how long they have been in their current corp and how many corps they've been in (hover for the last three). **New char** (under 90 days) and **New in corp** (under 14 days) tags flag likely alts and recent joiners. From `/characters/{id}/` and its corporation history, cached a day, fetched with each pilot's zKillboard stats.
 
-The browser loads the sov and incursion overlay from `universe_api.php` at start and every 10 minutes.
+The browser loads the sov, incursion and skyhook overlay from `universe_api.php` at start and every 10 minutes.
 
 ### Corp members, joins and departures (EVE Who)
 
@@ -114,7 +135,7 @@ The systems, regions, factions, stargate map and ship masses in `public/js/combi
 - `php sde.cron.php --dry-run` says what would change without writing; `--dir=PATH` builds from `<table>.jsonl` files you already have; `--force` rebuilds even when nothing was downloaded.
 - Docker needs nothing extra: the local `cron` container runs as root, and the hosted stack's `migrate` step hands `public/js/combine.js` to `www-data` on every start. The file is rewritten in place, so it keeps that owner. Without Docker, make `public/js/combine.js` writable by the user cron runs PHP as; if it isn't, the log says so and nothing else breaks.
 - Rewriting the file leaves it modified in your git checkout. If a `git pull` complains about it, `git checkout public/js/combine.js` and let the next run redo it.
-- Turn it off with `define('SDE_AUTO_REFRESH', false);` in `config.php`.
+- Turn it off with `SDE_AUTO_REFRESH=false` in `.env` (Docker) or `define('SDE_AUTO_REFRESH', false);` in `config.php`.
 
 ### Structure timers
 
