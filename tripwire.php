@@ -14,6 +14,8 @@ require_once('masks.inc.php');
 require_once('db.php');
 require_once('db-update.php');
 require('lib.inc.php');
+require_once('appraisal.inc.php');
+require_once('tools-page.inc.php');
 
 $system = $_REQUEST['system'] ?? '';
 ?>
@@ -36,6 +38,7 @@ $system = $_REQUEST['system'] ?? '';
 	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/jquery-ui-custom.css?v=<?= VERSION ?>">
 	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/introjs.min.css?v=<?= VERSION ?>">
 	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/app.min.css?v=<?= VERSION ?>">
+	<link rel="stylesheet" type="text/css" href="//<?= CDN_DOMAIN ?>/css/tools-panels.css?v=<?= VERSION ?>">
 
 	<title></title>
 </head>
@@ -368,6 +371,26 @@ $system = $_REQUEST['system'] ?? '';
 							<li data-command="makeTab"><a id="makeTabMenuItem">[makeTab]</a></li>
 						</li>
 					</ul>				
+				</div>
+			</li>
+			<li id="intelWidget" class="gridWidget" data-row="15" data-col="1" data-sizex="11" data-sizey="7" data-min-sizex="6" data-min-sizey="4" style="width: 600px; height: 410px;">
+				<div class="controls">
+					<div style="float: right;">
+						<a href="intel.php" target="tripwire-intel" rel="noopener" class="tp-popout" data-tooltip="Open in its own window">&#8599;</a>
+					</div>
+				</div>
+				<div class="content">
+					<?php tp_intel_markup(true); ?>
+				</div>
+			</li>
+			<li id="appraisalWidget" class="gridWidget" data-row="15" data-col="12" data-sizex="10" data-sizey="7" data-min-sizex="6" data-min-sizey="4" style="width: 545px; height: 410px;">
+				<div class="controls">
+					<div style="float: right;">
+						<a href="appraisal.php" target="tripwire-appraisal" rel="noopener" class="tp-popout" data-tooltip="Open in its own window">&#8599;</a>
+					</div>
+				</div>
+				<div class="content">
+					<?php tp_appraisal_markup(true); ?>
 				</div>
 			</li>
 		</ul>
@@ -1300,6 +1323,9 @@ $system = $_REQUEST['system'] ?? '';
 	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/intro.min.js?v=<?= VERSION ?>"></script>
 	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/combine.js?v=<?= VERSION ?>"></script>
 	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/app.min.js?v=<?= VERSION ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/tools-common.js?v=<?= VERSION ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/intel.js?v=<?= VERSION ?>"></script>
+	<script type="text/javascript" src="//<?= CDN_DOMAIN ?>/js/tools/appraisal.js?v=<?= VERSION ?>"></script>
 	<!-- JS Includes -->
 </body>
 </html>
