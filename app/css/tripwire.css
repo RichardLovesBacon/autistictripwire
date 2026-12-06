@@ -2,8 +2,11 @@
 	height: 100%;
 	overflow: auto;
 
-	background-color: black;
-	background-image: url(../images/bg.jpg);
+	/* A plain, dark backdrop so the panels read first. The old starfield is
+	   still at images/bg.jpg; a background set in Settings replaces this
+	   (options.js puts it inline on #wrapper). */
+	background-color: var(--page-bg);
+	background-image: var(--page-bg-image);
 	background-repeat: no-repeat;
 	background-position: center;
 
