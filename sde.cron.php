@@ -59,10 +59,8 @@ if (!$diff) { $done(); $say('universe data unchanged'); exit(0); }
 $say(($dry ? 'would change: ' : 'changes: ') . implode('; ', $diff));
 if ($dry) exit(0);
 
-$tmp = $target . '.tmp';
-if (@file_put_contents($tmp, tp_sde_js($next)) === false || !@rename($tmp, $target)) {
-	@unlink($tmp);
-	$say('cannot write ' . $target . ' (is public/js writable by this user?)');
+if (!tp_sde_write($target, tp_sde_js($next))) {
+	$say('cannot write ' . $target . ' (is it writable by this user? The hosted compose file gives it to www-data on start)');
 	exit(1);
 }
 $done();

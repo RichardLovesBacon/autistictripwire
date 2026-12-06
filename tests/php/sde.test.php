@@ -95,6 +95,16 @@ $app = tp_sde_read_appdata($js);
 check(is_array($app) && tp_sde_js($app) === $js, 'bundle: combine.js reads and writes back identically');
 check(tp_sde_read_appdata('var appData = ;') === null, 'bundle: junk reads as null');
 
+// Writing the bundle
+$t = $dir . '/combine.js';
+file_put_contents($t, 'var appData = {"old": "a much longer body than the new one"}');
+$ino = fileinode($t);
+check(tp_sde_write($t, 'var appData = {}') && file_get_contents($t) === 'var appData = {}', 'write: replaces the whole file');
+clearstatcache();
+check(fileinode($t) === $ino, 'write: in place, so the owner is kept');
+@unlink($t);
+check(tp_sde_write($t, 'x') && file_get_contents($t) === 'x' && !is_file($t . '.tmp'), 'write: creates it when missing');
+
 array_map('unlink', glob($dir . '/*'));
 rmdir($dir);
 echo PHP_EOL . ($failures ? $failures . ' failed' : 'all passed') . PHP_EOL;
