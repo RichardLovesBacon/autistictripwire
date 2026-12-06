@@ -175,6 +175,27 @@ function tp_sde_merge(array $current, array $build, array $statics) {
 	return $out;
 }
 
+/**
+ * Write the bundle. The file is rewritten in place when it is writable, which
+ * keeps its owner (the hosted compose file hands just this file to www-data,
+ * not the folder, so git on the host can still update public/js); otherwise
+ * a temporary file is renamed over it, which needs the folder to be writable.
+ */
+function tp_sde_write($target, $js) {
+	if (is_file($target) && is_writable($target)) {
+		$h = @fopen($target, 'c');
+		if (!$h) return false;
+		flock($h, LOCK_EX);
+		$ok = ftruncate($h, 0) && fwrite($h, $js) === strlen($js) && fflush($h);
+		flock($h, LOCK_UN);
+		fclose($h);
+		return $ok;
+	}
+	$tmp = $target . '.tmp';
+	if (@file_put_contents($tmp, $js) === false || !@rename($tmp, $target)) { @unlink($tmp); return false; }
+	return true;
+}
+
 function tp_sde_js(array $appData) {
 	return 'var appData = ' . json_encode($appData, JSON_PRETTY_PRINT);
 }

@@ -112,7 +112,7 @@ The systems, regions, factions, stargate map and ship masses in `public/js/combi
 - `sde.cron.php` runs once a day (the Docker `cron` container after the activity prune, `crontab-tw.txt` at 11:37 UTC). It asks for eight tables with the ETag it saved last time, so an unchanged table costs one small request. Downloads are kept gzipped in `cache/sde/`.
 - When something changed it rebuilds the SDE parts and rewrites `combine.js` only if the data differs. Wormhole types, effects and anything else in the file are kept as they are, and statics still come from `tools/statics.json`. A build with too few systems, regions, gates or ships is refused and the old file stays.
 - `php sde.cron.php --dry-run` says what would change without writing; `--dir=PATH` builds from `<table>.jsonl` files you already have; `--force` rebuilds even when nothing was downloaded.
-- `public/js` has to be writable by the user PHP runs as in the cron container. If it isn't, the log says so and nothing else breaks.
+- Docker needs nothing extra: the local `cron` container runs as root, and the hosted stack's `migrate` step hands `public/js/combine.js` to `www-data` on every start. The file is rewritten in place, so it keeps that owner. Without Docker, make `public/js/combine.js` writable by the user cron runs PHP as; if it isn't, the log says so and nothing else breaks.
 - Rewriting the file leaves it modified in your git checkout. If a `git pull` complains about it, `git checkout public/js/combine.js` and let the next run redo it.
 - Turn it off with `define('SDE_AUTO_REFRESH', false);` in `config.php`.
 
