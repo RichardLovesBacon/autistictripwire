@@ -81,12 +81,16 @@ tripwire.esi = function() {
                         character.stationID = stationID || null;
 
                         if (stationID) {
-                            tripwire.esi.stationLookup(stationID, this.characterID)
+                            // A player structure is not a station: the public stations endpoint answers 400 for it,
+                            // and the structures one needs a scope we don't ask for. Name it generically instead.
+                            const isStructure = !data.station_id;
+                            (isStructure ? tripwire.esi.structureLookup(stationID, this.characterID) : tripwire.esi.stationLookup(stationID, this.characterID))
                                 .always(function(data) {
                                     var character = tripwire.esi.characters[this.reference];
+                                    const name = data && data.name ? data.name : (isStructure ? "Structure" : null);
 
-                                    character.stationName = data.name || null;
-									const stationDisplayName = data.name || "&nbsp;";
+                                    character.stationName = name;
+									const stationDisplayName = name || "&nbsp;";
                                     $("#tracking .tracking-clone[data-characterid='"+ this.reference +"']").find(".station").html(stationDisplayName.length > 18 ? stationDisplayName.substring(0, 17) : stationDisplayName).attr("data-tooltip", stationDisplayName);
                                     Tooltips.attach($("#tracking .tracking-clone[data-characterid='"+ this.reference +"'] .station[data-tooltip]"));
 
@@ -263,6 +267,11 @@ tripwire.esi = function() {
             const warn = xhr.getResponseHeader('warning');
             if (warn) console.warn('ESI API Warning: ', warn, this.url);
         });
+    }
+
+    /** Name of a player structure we're docked in. ESI's structures endpoint needs a scope Tripwire doesn't request, so this resolves at once with no name, keyed like stationLookup. */
+    this.esi.structureLookup = function(structureID, reference) {
+        return $.Deferred().resolveWith({reference: reference}, [{}]).promise();
     }
 
     this.esi.setDestination = function(destinationID, characterID, clear_waypoints, beginning) {
