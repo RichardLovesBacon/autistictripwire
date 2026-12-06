@@ -132,6 +132,11 @@ var routePlanner = (function() {
 			score += +scan.score || 0;
 			reasons.push(scan.label + " (zKillboard)");
 		}
+		// Lowsec and nullsec are riskier than their kill count shows: gate guns
+		// don't stop a camp, and there's no CONCORD.
+		var band = securityBand(id);
+		if (band === "low") { score += 1.5; reasons.push("Lowsec"); }
+		else if (band === "null") { score += 3; reasons.push("Nullsec"); }
 		var intel = data.intel && data.intel[id];
 		if (intel === "danger") { score += 8; reasons.push("Scout intel: dangerous pilots"); }
 		else if (intel === "caution") { score += 3; reasons.push("Scout intel: pilots to watch"); }
@@ -344,7 +349,9 @@ var routePlanner = (function() {
 		activity: {}, activityAt: 0,
 		scan: {}, scanAt: {},
 		eveScout: [], eveScoutAt: 0,
-		route: null, request: 0
+		route: null, request: 0,
+		// What the last plan had to go on, shown under the route.
+		sources: { activity: null, eveScout: null, scanned: 0, scanError: null }
 	};
 	var ACTIVITY_MS = 10 * 60 * 1000, SCAN_MS = 5 * 60 * 1000, EVESCOUT_MS = 5 * 60 * 1000;
 
@@ -362,20 +369,30 @@ var routePlanner = (function() {
 			state.activity = {};
 			Object.keys(d.systems || {}).forEach(function(id) { state.activity[+id] = d.systems[id]; });
 			state.activityAt = Date.now();
+			state.sources.activity = { ok: true, count: Object.keys(state.activity).length };
 			return state.activity;
-		}, function(e) { console.warn("Route: kill activity unavailable", e); return state.activity; });
+		}, function(e) {
+			console.warn("Route: kill activity unavailable", e);
+			state.sources.activity = { ok: false, error: e.message };
+			return state.activity;
+		});
 	}
 
 	function loadEveScout(force) {
 		if (!force && Date.now() - state.eveScoutAt < EVESCOUT_MS) { return Promise.resolve(state.eveScout); }
-		// The chain map may already hold a fresh copy.
-		if (typeof eveScout !== "undefined" && eveScout.links && eveScout.links.length && !force) {
-			state.eveScout = eveScout.links; state.eveScoutAt = Date.now();
-			return Promise.resolve(state.eveScout);
-		}
-		return getJSON("cached_third_party.php?key=eve-scout-signatures").then(function(d) {
-			state.eveScout = Array.isArray(d) ? d : []; state.eveScoutAt = Date.now(); return state.eveScout;
-		}, function() { return state.eveScout; });
+		// Our own fetch (with a User-Agent, cached 5 minutes server side), so the
+		// holes are there whether or not a chain tab has EVE-Scout turned on.
+		return getJSON("route_api.php?action=evescout").then(function(d) {
+			state.eveScout = Array.isArray(d.signatures) ? d.signatures : []; state.eveScoutAt = Date.now();
+			state.sources.eveScout = { ok: true, stale: !!d.stale };
+			return state.eveScout;
+		}, function(e) {
+			console.warn("Route: EVE-Scout unavailable", e);
+			// Fall back on the chain map's copy, if a tab has EVE-Scout on.
+			if (typeof eveScout !== "undefined" && eveScout.links && eveScout.links.length) { state.eveScout = eveScout.links; }
+			state.sources.eveScout = { ok: state.eveScout.length > 0, error: e.message };
+			return state.eveScout;
+		});
 	}
 
 	function scanSystems(ids) {
@@ -383,8 +400,9 @@ var routePlanner = (function() {
 		if (!ids.length) { return Promise.resolve(false); }
 		return getJSON("route_api.php?action=scan", { systems: ids }).then(function(d) {
 			Object.keys(d.systems || {}).forEach(function(id) { state.scan[+id] = d.systems[id]; state.scanAt[+id] = Date.now(); });
-			return true;
-		}, function(e) { console.warn("Route: zKillboard scan failed", e); return false; });
+			state.sources.scanError = d.errors && d.errors.length ? d.errors[0] : null;
+			return Object.keys(d.systems || {}).length > 0;
+		}, function(e) { console.warn("Route: zKillboard scan failed", e); state.sources.scanError = e.message; return false; });
 	}
 
 	function intelLevels() {
@@ -400,9 +418,9 @@ var routePlanner = (function() {
 
 	function dangerData() { return { activity: state.activity, scan: state.scan, intel: intelLevels() }; }
 
-	function currentGraph() {
-		var edges = maskEdges((tripwire.client && tripwire.client.wormholes) || {}, (tripwire.client && tripwire.client.signatures) || {})
-			.concat(eveScoutEdges(state.eveScout));
+	function currentGraph(withoutEveScout) {
+		var edges = maskEdges((tripwire.client && tripwire.client.wormholes) || {}, (tripwire.client && tripwire.client.signatures) || {});
+		if (!withoutEveScout) { edges = edges.concat(eveScoutEdges(state.eveScout)); }
 		return buildGraph(gateGraph(appData.map.shortest), edges);
 	}
 
@@ -476,6 +494,55 @@ var routePlanner = (function() {
 		$("#routeWidget .route-from").attr("placeholder", d ? nameOf(d.id) + (d.who ? " (" + d.who + ")" : " (viewing)") : "System");
 	}
 
+	function routeJumps(route) { return route.legs.reduce(function(n, l) { return n + l.path.length - 1; }, 0); }
+	function routeSystems(route) { var out = []; route.legs.forEach(function(l) { out = out.concat(l.path); }); return out; }
+	function samePath(a, b) { return routeSystems(a).join(",") === routeSystems(b).join(","); }
+	function securityOnly(d) { return d.reasons.length === 1 && /^(Lowsec|Nullsec)$/.test(d.reasons[0]); }
+	function usesEveScout(route) { return route.legs.some(function(l) { return l.edges.some(function(e) { return e && e.source === "eve-scout"; }); }); }
+
+	/**
+	 * Lines saying why this route and not another: what the fastest route
+	 * would have been and what it runs through, and whether a Thera/Turnur
+	 * connection was used or could have helped. Compare routes (in the
+	 * same terms as planStops) so the safety setting's effect is visible.
+	 */
+	function explain(graph, start, stops, o, route) {
+		var lines = [], jumps = routeJumps(route);
+		// The start is where you already are, so it's never something to avoid.
+		var hot = function(r) {
+			var seen = {}; seen[+start] = true;
+			return routeSystems(r).filter(function(id) { var d = o.danger(id); if (seen[id] || d.score < 2 || securityOnly(d)) { return false; } seen[id] = true; return true; });
+		};
+		if (SAFETY[o.safety]) {
+			var fast = planStops(graph, start, stops, Object.assign({}, o, { safety: "fastest" }));
+			if (fast && !samePath(fast, route)) {
+				var avoided = hot(fast).filter(function(id) { return routeSystems(route).indexOf(id) < 0; });
+				lines.push("The fastest route is " + routeJumps(fast) + "j" + (avoided.length ? " through " + avoided.map(nameOf).join(", ") : "") +
+					"; this one is " + jumps + "j to stay clear" + (avoided.length ? " of " + (avoided.length === 1 ? "it" : "them") : "") + ".");
+			} else if (fast) {
+				var h = hot(route);
+				lines.push(h.length ? "No safer way round: every alternative is longer than the danger is worth in " + o.safety + " mode (" + h.map(nameOf).join(", ") + ")." :
+					"Same as the fastest route: nothing along the way has had recent kills, so the mode makes no difference here.");
+			}
+		}
+		// Low and null are counted, but a little: say what highsec would cost.
+		var unsafe = routeSystems(route).filter(function(id) { var b = securityBand(id); return b === "low" || b === "null"; });
+		if (unsafe.length && o.security !== "high-only") {
+			var high = planStops(graph, start, stops, Object.assign({}, o, { security: "high-only" }));
+			var highUnsafe = high ? routeSystems(high).filter(function(id) { var b = securityBand(id); return b === "low" || b === "null"; }).length : 1;
+			lines.push("Passes " + unsafe.length + " lowsec/nullsec " + (unsafe.length === 1 ? "system" : "systems") + " (" + unsafe.slice(0, 4).map(nameOf).join(", ") + (unsafe.length > 4 ? "…" : "") + "). " +
+				(high && !highUnsafe ? "Highsec only would be " + routeJumps(high) + "j (+" + (routeJumps(high) - jumps) + "j): set Space to Highsec only for that." : "There's no all-highsec way."));
+		}
+		var scoutEdges = eveScoutEdges(state.eveScout).length / 2;
+		if (usesEveScout(route)) {
+			var plain = planStops(currentGraph(true), start, stops, o);
+			lines.push("Uses an EVE-Scout Thera/Turnur connection" + (plain ? ": saves " + (routeJumps(plain) - jumps) + "j over gates and your chain (" + routeJumps(plain) + "j without it)." : ": there's no route without it."));
+		} else if (scoutEdges) {
+			lines.push("Checked " + scoutEdges + " EVE-Scout Thera/Turnur connections: none makes this quicker" + (o.ship === "gates" ? " (Ship is set to Gates only)" : "") + ".");
+		}
+		return lines;
+	}
+
 	/**
 	 * Plan with the live data, then let zKillboard look at the hottest systems
 	 * on the route and plan again round what it finds (twice at most).
@@ -491,6 +558,7 @@ var routePlanner = (function() {
 				var route = planStops(graph, start, stops, o);
 				if (!route) { status("No route found. Try a bigger ship size setting, or Any space.", true); render(null); return; }
 				route.title = title; route.extra = extra; route.opts = o; route.start = start;
+				route.why = explain(graph, start, stops, o, route);
 				state.route = route;
 				render(route);
 				if (SAFETY[o.safety] === 0 || round >= 2) { status(round ? "Checked zKillboard for camps" : ""); return; }
@@ -498,6 +566,7 @@ var routePlanner = (function() {
 				if (!ids.length) { status(round ? "Checked zKillboard for camps" : ""); return; }
 				status("Checking " + ids.length + (ids.length === 1 ? " system" : " systems") + " on zKillboard for camps…");
 				return scanSystems(ids).then(function(changed) {
+					state.sources.scanned = Object.keys(state.scanAt).filter(function(id) { return Date.now() - state.scanAt[id] < SCAN_MS; }).length;
 					if (!changed) { status("zKillboard check didn't finish; the route uses ESI kills only"); return; }
 					return attempt(round + 1);
 				});
@@ -569,7 +638,7 @@ var routePlanner = (function() {
 	}
 
 	function hopLine(from, to, edge) {
-		var bits = [edge.source === "eve-scout" ? "EVE-Scout" : "chain"];
+		var bits = [edge.source === "eve-scout" ? "EVE-Scout " + (nameOf(from) === "Thera" || nameOf(to) === "Thera" ? "Thera" : (nameOf(from) === "Turnur" || nameOf(to) === "Turnur" ? "Turnur" : "")) : "chain"];
 		if (edge.type && edge.type !== "K162") { bits.push(edge.type); }
 		if (edge.life === "critical") { bits.push("EOL"); } else if (edge.life === "<1h") { bits.push("<1h"); }
 		if (edge.mass === "critical") { bits.push("crit"); } else if (edge.mass === "destab") { bits.push("destab"); }
@@ -591,6 +660,7 @@ var routePlanner = (function() {
 		if (wps.length) { html.push(pushMarkup()); }
 		if (route.extra && route.extra.notes) { html.push("<div class='route-dim'>" + route.extra.notes.map(esc).join(" · ") + "</div>"); }
 		if (route.extra && route.extra.hubs) { html.push("<div class='route-dim'>Buy value by hub: " + esc(route.extra.hubs) + "</div>"); }
+		if (route.why && route.why.length) { html.push("<div class='route-why'>" + route.why.map(esc).join("<br/>") + "</div>"); }
 
 		var warned = {};
 		route.legs.forEach(function(leg, li) {
@@ -605,7 +675,7 @@ var routePlanner = (function() {
 				html.push((edge ? "<span class='route-hole' data-tooltip='Wormhole'>~</span>" : "") +
 					"<span class='route-sys " + esc(sys.systemTypeClass || "") + " route-danger-" + d.level + "' data-systemid='" + id + "' data-tooltip='" + esc(tip) + "'>" +
 					(sys.pathSymbol || "■") + "</span>");
-				if (d.level === "high" || d.level === "medium") {
+				if ((d.level === "high" || d.level === "medium") && !securityOnly(d) && !(li === 0 && i === 0)) {
 					if (!warned[id]) { warned[id] = true; warnings.push("<span class='route-danger-" + d.level + "'>" + esc(nameOf(id)) + "</span>: " + esc(d.reasons.join("; "))); }
 				}
 				if (edge) { holes.push(hopLine(leg.path[i - 1], id, edge)); }
@@ -616,6 +686,7 @@ var routePlanner = (function() {
 		if (warnings.length) {
 			html.push("<div class='route-warn'><b>Watch out</b>" + (SAFETY[o.safety] === 0 ? " (Fastest mode ignores these)" : " (no way round, or it's quicker through)") + "<br/>" + warnings.join("<br/>") + "</div>");
 		}
+		html.push("<div class='route-data route-dim'>" + esc(dataLine()) + "</div>");
 		$out.html(html.join(""));
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
 	}
@@ -660,6 +731,21 @@ var routePlanner = (function() {
 	function refreshPushRow() {
 		var $row = $("#routeWidget .route-push-row");
 		if ($row.length) { $row.replaceWith(pushMarkup()); }
+	}
+
+	/** What the plan knew: kill data, zKillboard checks, EVE-Scout connections. */
+	function dataLine() {
+		var src = state.sources, bits = [];
+		var a = src.activity;
+		bits.push(!a ? "ESI kills: not loaded" : (a.ok ? "ESI kills (last hour): " + a.count + " systems with kills" : "ESI kills unavailable (" + a.error + ")"));
+		bits.push(src.scanned ? "zKillboard: " + src.scanned + " checked" : "zKillboard: nothing to check");
+		if (src.scanError) { bits.push("zKillboard error: " + src.scanError); }
+		var n = eveScoutEdges(state.eveScout).length / 2;
+		var e = src.eveScout;
+		bits.push(e && !e.ok ? "EVE-Scout unavailable (" + e.error + ")" : "EVE-Scout: " + n + " Thera/Turnur connections");
+		var holes = maskEdges((tripwire.client && tripwire.client.wormholes) || {}, (tripwire.client && tripwire.client.signatures) || {}).length / 2;
+		bits.push("chain: " + holes + " holes");
+		return bits.join(" · ");
 	}
 
 	/** Push the route to the ticked characters as waypoints, in order (one character's calls one after another). */
@@ -739,6 +825,6 @@ var routePlanner = (function() {
 		// exposed for tests
 		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
 		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub,
-		waypoints: waypoints, recipients: recipients, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
+		waypoints: waypoints, recipients: recipients, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
 	};
 })();
