@@ -218,6 +218,22 @@ if ($_REQUEST['mode'] == 'init' || isset($_REQUEST['esi']) || isset($_REQUEST['e
 
 		$output['esi'][$character->characterID] = $character;
 	}
+
+	// Structure timers: each ESI character shares its corp's structures with
+	// the mask its user is on now (structures.inc.php, structures.cron.php).
+	try {
+		$keep = array();
+		$src = $mysql->prepare('INSERT INTO structure_sources (characterID, userID, characterName, maskID) VALUES (:c, :u, :n, :m)
+			ON DUPLICATE KEY UPDATE userID = VALUES(userID), characterName = VALUES(characterName), maskID = VALUES(maskID)');
+		foreach ($output['esi'] as $character) {
+			$keep[] = (int) $character->characterID;
+			$src->execute(array(':c' => $character->characterID, ':u' => $userID, ':n' => $character->characterName, ':m' => $maskID));
+		}
+		$gone = $mysql->prepare('DELETE FROM structure_sources WHERE userID = :u' . ($keep ? ' AND characterID NOT IN (' . implode(',', $keep) . ')' : ''));
+		$gone->execute(array(':u' => $userID));
+	} catch (PDOException $e) {
+		// Tables not created yet (db-update.php runs on the next page load).
+	}
 }
 
 /**
@@ -317,7 +333,7 @@ if (isset($_REQUEST['mode']) && $_REQUEST['mode'] == 'init') {
 		$stmt->execute();
 		$results = $stmt->fetchObject();
 
-		if ($signatureCount != $results->total || strtotime($signatureTime) < strtotime($results->time)) {
+		if ($signatureCount != $results->total || strtotime((string) $signatureTime) < strtotime((string) $results->time)) {
 			$refresh['sigUpdate'] = true;
 		}
 	}
@@ -352,7 +368,7 @@ if (isset($_REQUEST['mode']) && $_REQUEST['mode'] == 'init') {
 	$stmt->bindValue(':maskID', $maskID);
 	$stmt->execute();
 	$row = $stmt->fetch(PDO::FETCH_OBJ);
-	if ((int)$commentCount != (int)$row->count || strtotime($commentTime) < strtotime($row->modified)) {
+	if ((int)$commentCount != (int)$row->count || strtotime((string) $commentTime) < strtotime((string) $row->modified)) {
 		$output['comments'] = array();
 		// Get Comments
 		$query = 'SELECT id, comment, created AS createdDate, createdByName, modified AS modifiedDate, modifiedByName, systemID FROM comments WHERE (systemID = :systemID OR systemID = 0) AND maskID = :maskID ORDER BY systemID ASC, modified ASC';
@@ -398,6 +414,15 @@ try {
 	}
 } catch (PDOException $e) {
 	// Table not created yet (db-update.php runs on the next page load).
+}
+
+// Structure timers: a fingerprint of what this mask sees; clients fetch
+// structures_api.php?action=list only when it changes.
+try {
+	require_once('../structures.inc.php');
+	$output['structures'] = array('version' => tp_struct_mask_version($mysql, $maskID), 'now' => time());
+} catch (PDOException $e) {
+	// Tables not created yet.
 }
 
 $output['proccessTime'] = sprintf('%.4f', microtime(true) - $startTime);
