@@ -1,0 +1,744 @@
+// Route panel: chain-aware routes that steer round gate camps and gankers.
+//
+// The graph is k-space gates (appData.map.shortest) plus every wormhole on the
+// mask (all of them, not only the open chain tab) plus EVE-Scout's Thera and
+// Turnur holes. Holes too small for the chosen ship are left out; EOL and
+// crit holes cost a little extra.
+//
+// Each system entered costs a jump plus its danger times the safety weight:
+//   - ESI's ship and pod kills in the last hour (route_api.php?action=activity,
+//     the whole map in one call);
+//   - a zKillboard read of the hottest systems on the route (action=scan),
+//     which names gate camps, smartbombers and highsec gankers; the route is
+//     then planned again round anything it found, at most twice;
+//   - the mask's scout intel (danger / caution badges on the chain map);
+//   - the avoid list from Options and Zarzakh, as the old guidance does.
+//
+// Sell plans one multi-stop route from a pasted cargo hold: blue loot to the
+// nearest Sleeper buyer, red loot to the nearest CONCORD/DED/SCC buyer and
+// everything else to the hub that pays most for it (action=cargo). Resupply
+// is the safest quick route to Jita 4-4 or Amarr. A route can be pushed to
+// the characters ticked in its checklist (every tracked one to start with) as
+// waypoints, one per k-space system, so the in-game autopilot can't swap in
+// its own path.
+var routePlanner = (function() {
+	"use strict";
+
+	var JITA = 30000142, AMARR = 30002187, ZARZAKH = 30100000;
+	var HUB_STATIONS = { 30000142: 60003760, 30002187: 60008494 };
+
+	// Hull mass each ship size is planned with. A hole is usable when its
+	// jump mass is at least this.
+	var SHIPS = {
+		frigate: { label: "Frigate / destroyer", mass: 2e6 },
+		cruiser: { label: "Cruiser / BC / hauler", mass: 20e6 },
+		battleship: { label: "Battleship / Orca", mass: 300e6 },
+		freighter: { label: "Freighter (XL holes)", mass: 1.2e9 },
+		gates: { label: "Gates only", mass: Infinity }
+	};
+	var SAFETY = { fastest: 0, balanced: 1, safest: 3 };
+	var EVESCOUT_JUMP = { small: 5e6, medium: 62e6, large: 375e6, xlarge: 2e9, capital: 2e9 };
+
+	// --- Pure helpers (unit tested) ---
+
+	function systemData(id) {
+		if (typeof systemAnalysis !== "undefined") { return systemAnalysis.analyse(id); }
+		return (typeof appData !== "undefined" && appData.systems[id]) || {};
+	}
+	function isWormholeSpace(id) { id = +id; return id >= 31000000 && id < 32000000; }
+	function nameOf(id) { var s = systemData(id); return (s && s.name) || String(id); }
+
+	/** "high", "low", "null", "wormhole" (Pochven and Zarzakh count as null) */
+	function securityBand(id) {
+		if (isWormholeSpace(id)) { return "wormhole"; }
+		var s = systemData(id);
+		var sec = s && s.security !== undefined ? +s.security : -1;
+		if (s && (s.factionID == 500026 || s.factionID == 500029)) { return "null"; }
+		return sec >= 0.45 ? "high" : (sec > 0 ? "low" : "null");
+	}
+
+	var gateCache = { source: null, adj: null };
+	/** appData.map.shortest (IDs less 30000000) -> {systemID: [systemID, ...]} */
+	function gateGraph(shortest) {
+		if (gateCache.source === shortest) { return gateCache.adj; }
+		var adj = {};
+		Object.keys(shortest || {}).forEach(function(from) {
+			var f = 30000000 + +from;
+			adj[f] = Object.keys(shortest[from]).map(function(to) { return 30000000 + +to; });
+		});
+		gateCache = { source: shortest, adj: adj };
+		return adj;
+	}
+
+	function jumpMassOf(type, from, to) {
+		var wh = typeof appData !== "undefined" && type && appData.wormholes[type] && type !== "K162" ? appData.wormholes[type] : null;
+		if (wh && wh.jump) { return wh.jump; }
+		if (typeof wormholeAnalysis !== "undefined") {
+			try {
+				var likely = wormholeAnalysis.likelyWormhole(from, to);
+				if (likely && likely.jump) { return likely.jump; }
+			} catch (e) { /* unknown system types */ }
+		}
+		return null;
+	}
+
+	/** The mask's wormholes as directed edges, both ways round. */
+	function maskEdges(wormholes, signatures) {
+		var out = [];
+		Object.keys(wormholes || {}).forEach(function(key) {
+			var wh = wormholes[key];
+			var a = signatures[wh.initialID], b = signatures[wh.secondaryID];
+			if (!a || !b) { return; }
+			var sa = +a.systemID, sb = +b.systemID;
+			if (!sa || !sb || sa === sb || !systemData(sa).name || !systemData(sb).name) { return; }
+			var jump = jumpMassOf(wh.type, sa, sb);
+			var base = { type: wh.type && wh.type !== "????" ? wh.type : null, jump: jump, life: wh.life, mass: wh.mass, source: "chain", id: wh.id };
+			out.push(Object.assign({ from: sa, to: sb, sig: a.signatureID, name: a.name }, base));
+			out.push(Object.assign({ from: sb, to: sa, sig: b.signatureID, name: b.name }, base));
+		});
+		return out;
+	}
+
+	/** EVE-Scout's public Thera and Turnur connections as directed edges. */
+	function eveScoutEdges(links) {
+		var out = [];
+		(links || []).forEach(function(l) {
+			if (!l || !l.out_system_id || !l.in_system_id || (l.signature_type && l.signature_type !== "wormhole")) { return; }
+			var type = l.wh_type && l.wh_type !== "K162" ? l.wh_type : null;
+			var jump = (type && typeof appData !== "undefined" && appData.wormholes[type] && appData.wormholes[type].jump) || EVESCOUT_JUMP[l.max_ship_size] || null;
+			var life = l.remaining_hours < 1 ? "<1h" : (l.remaining_hours < 4 ? "critical" : "stable");
+			var base = { type: l.wh_type, jump: jump, life: life, mass: "stable", source: "eve-scout", id: "ES-" + l.id };
+			out.push(Object.assign({ from: +l.out_system_id, to: +l.in_system_id, sig: l.out_signature }, base));
+			out.push(Object.assign({ from: +l.in_system_id, to: +l.out_system_id, sig: l.in_signature }, base));
+		});
+		return out;
+	}
+
+	/** Danger of one system from the data we have: {score, level, reasons}. */
+	function danger(id, data) {
+		data = data || {};
+		var score = 0, reasons = [];
+		var scan = data.scan && data.scan[id];
+		var act = data.activity && data.activity[id];
+		if (act) {
+			var kills = (act[0] || 0) + (act[1] || 0);
+			var s = Math.min(kills, 10) * 0.6 + (act[1] >= 2 ? 2 : 0);
+			// zKillboard is fresher than ESI's hourly roll-up: if it saw nothing, the fight has moved on.
+			if (scan && scan.verdict === "quiet") { s /= 2; }
+			score += s;
+			reasons.push(act[0] + (act[0] === 1 ? " ship" : " ships") + ", " + act[1] + (act[1] === 1 ? " pod" : " pods") + " killed in the last hour (ESI)");
+		}
+		if (scan && scan.verdict && scan.verdict !== "quiet") {
+			score += +scan.score || 0;
+			reasons.push(scan.label + " (zKillboard)");
+		}
+		var intel = data.intel && data.intel[id];
+		if (intel === "danger") { score += 8; reasons.push("Scout intel: dangerous pilots"); }
+		else if (intel === "caution") { score += 3; reasons.push("Scout intel: pilots to watch"); }
+		score = Math.round(score * 10) / 10;
+		return { score: score, level: score >= 6 ? "high" : (score >= 2 ? "medium" : (score > 0 ? "low" : "none")), reasons: reasons };
+	}
+
+	/**
+	 * Cost of a jump from -> to (over edge, null for a gate), or null when it
+	 * can't be made. opts: {ship, safety, security, avoid: {id: true}, danger: fn(id) -> {score}, gateClosed: fn(from, to)}
+	 */
+	function jumpCost(from, to, edge, opts) {
+		var cost = 1;
+		var ship = SHIPS[opts.ship] || SHIPS.cruiser;
+		if (edge) {
+			if (ship.mass === Infinity) { return null; }
+			if (edge.jump && edge.jump < ship.mass) { return null; }
+			if (!edge.jump && ship.mass > SHIPS.cruiser.mass) { cost += 1; }  // might not fit
+			if (edge.life === "critical") { cost += 0.5; }
+			else if (edge.life === "<1h") { cost += 1.5; }
+			if (edge.mass === "destab") { cost += 0.5; }
+			else if (edge.mass === "critical") { cost += 2; }
+		} else if (opts.gateClosed && opts.gateClosed(from, to)) {
+			return null;
+		}
+		var band = securityBand(to);
+		if (opts.security === "high-only" && (band === "low" || band === "null")) { cost += 100; }
+		else if (opts.security === "prefer-high") { cost += band === "low" ? 2 : (band === "null" ? 4 : 0); }
+		if (opts.avoid && opts.avoid[to]) { cost += 100; }
+		if (to === ZARZAKH) { cost += 100; }
+		var w = SAFETY[opts.safety] !== undefined ? SAFETY[opts.safety] : SAFETY.balanced;
+		if (w && opts.danger) { cost += w * opts.danger(to).score; }
+		return cost;
+	}
+
+	/** Neighbours of a system: gates, then holes. */
+	function neighbours(graph, id) {
+		var out = [];
+		(graph.gates[id] || []).forEach(function(to) { out.push({ to: to, edge: null }); });
+		(graph.holes[id] || []).forEach(function(e) { out.push({ to: e.to, edge: e }); });
+		return out;
+	}
+
+	/** {gates, holes} from gate adjacency and directed wormhole edges. */
+	function buildGraph(gates, edges) {
+		var holes = {};
+		(edges || []).forEach(function(e) { (holes[e.from] = holes[e.from] || []).push(e); });
+		return { gates: gates || {}, holes: holes };
+	}
+
+	/** Cheapest path from start to any of targets: {path: [ids], edges: [edge|null per hop], cost} or null. */
+	function cheapest(graph, start, targets, opts) {
+		start = +start;
+		var goal = {};
+		(Array.isArray(targets) ? targets : [targets]).forEach(function(t) { goal[+t] = true; });
+		if (goal[start]) { return { path: [start], edges: [], cost: 0 }; }
+		var dist = {}, prev = {}, via = {}, done = {};
+		var heap = [[0, start]];
+		dist[start] = 0;
+		function push(item) {
+			heap.push(item);
+			var i = heap.length - 1;
+			while (i > 0) { var p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) { break; } var t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; }
+		}
+		function pop() {
+			var top = heap[0], last = heap.pop();
+			if (heap.length) {
+				heap[0] = last;
+				var i = 0;
+				for (;;) {
+					var l = 2 * i + 1, r = l + 1, m = i;
+					if (l < heap.length && heap[l][0] < heap[m][0]) { m = l; }
+					if (r < heap.length && heap[r][0] < heap[m][0]) { m = r; }
+					if (m === i) { break; }
+					var t = heap[m]; heap[m] = heap[i]; heap[i] = t; i = m;
+				}
+			}
+			return top;
+		}
+		while (heap.length) {
+			var item = pop(), u = item[1];
+			if (done[u]) { continue; }
+			done[u] = true;
+			if (goal[u]) {
+				var path = [u], edges = [];
+				while (u !== start) { edges.unshift(via[u]); u = prev[u]; path.unshift(u); }
+				return { path: path, edges: edges, cost: Math.round(item[0] * 100) / 100 };
+			}
+			var ns = neighbours(graph, u);
+			for (var i = 0; i < ns.length; i++) {
+				var v = ns[i].to;
+				if (done[v]) { continue; }
+				var c = jumpCost(u, v, ns[i].edge, opts);
+				if (c === null) { continue; }
+				var d = item[0] + c;
+				if (dist[v] === undefined || d < dist[v]) { dist[v] = d; prev[v] = u; via[v] = ns[i].edge; push([d, v]); }
+			}
+		}
+		return null;
+	}
+
+	function permutations(list) {
+		if (list.length <= 1) { return [list.slice()]; }
+		var out = [];
+		list.forEach(function(x, i) {
+			permutations(list.slice(0, i).concat(list.slice(i + 1))).forEach(function(rest) { out.push([x].concat(rest)); });
+		});
+		return out;
+	}
+
+	/**
+	 * A route through every stop, in the cheapest order. Stops are
+	 * {label, targets: [systemIDs], last?: true}; a stop marked last stays at the end.
+	 * Returns {legs: [{stop, path, edges, cost}], cost} or null.
+	 */
+	function planStops(graph, start, stops, opts) {
+		var fixed = stops.filter(function(s) { return s.last; });
+		var free = stops.filter(function(s) { return !s.last; });
+		var best = null;
+		permutations(free).forEach(function(order) {
+			order = order.concat(fixed);
+			var at = +start, legs = [], total = 0;
+			for (var i = 0; i < order.length; i++) {
+				var leg = cheapest(graph, at, order[i].targets, opts);
+				if (!leg) { return; }
+				legs.push(Object.assign({ stop: order[i] }, leg));
+				total += leg.cost;
+				at = leg.path[leg.path.length - 1];
+			}
+			if (!best || total < best.cost) { best = { legs: legs, cost: Math.round(total * 100) / 100 }; }
+		});
+		return best;
+	}
+
+	/**
+	 * Which hub to sell market goods at. hubs: [{key, name, buy, systemID}],
+	 * costs: {systemID: route cost or null}. The hub paying most wins, unless
+	 * one within `tolerance` (default 3%) of it is quicker to reach.
+	 */
+	function chooseHub(hubs, costs, tolerance) {
+		tolerance = tolerance === undefined ? 0.03 : tolerance;
+		var ok = (hubs || []).filter(function(h) { return h.buy > 0 && costs[h.systemID] !== null && costs[h.systemID] !== undefined; });
+		if (!ok.length) { return null; }
+		var top = Math.max.apply(null, ok.map(function(h) { return h.buy; }));
+		var close = ok.filter(function(h) { return h.buy >= top * (1 - tolerance); });
+		close.sort(function(a, b) { return costs[a.systemID] - costs[b.systemID] || b.buy - a.buy; });
+		return close[0];
+	}
+
+	/** Systems to set as waypoints, in order: every k-space system after the start. The final one may be a station. */
+	function waypoints(route) {
+		var out = [];
+		(route.legs || []).forEach(function(leg, li) {
+			leg.path.forEach(function(id, i) {
+				if (li === 0 && i === 0) { return; }
+				if (isWormholeSpace(id)) { return; }
+				if (out.length && out[out.length - 1] === id) { return; }
+				out.push(id);
+			});
+		});
+		var lastLeg = route.legs && route.legs[route.legs.length - 1];
+		var end = lastLeg && lastLeg.path[lastLeg.path.length - 1];
+		if (lastLeg && lastLeg.stop && lastLeg.stop.stations && lastLeg.stop.stations[end] && out[out.length - 1] === end) {
+			out[out.length - 1] = lastLeg.stop.stations[end];
+		}
+		return out;
+	}
+
+	/** Systems on a route worth a zKillboard look, hottest first, at most n. */
+	function scanCandidates(route, activity, scanned, n) {
+		var seen = {}, list = [];
+		(route.legs || []).forEach(function(leg) {
+			leg.path.forEach(function(id) {
+				if (seen[id] || scanned[id] || !activity[id]) { return; }
+				seen[id] = true;
+				list.push(id);
+			});
+		});
+		list.sort(function(a, b) { return (activity[b][0] + activity[b][1]) - (activity[a][0] + activity[a][1]); });
+		return list.slice(0, n || 12);
+	}
+
+	/** Find a system by name: exact (any case), else a unique prefix. */
+	var nameIndex = null;
+	function findSystem(text) {
+		text = String(text || "").trim().toLowerCase();
+		if (!text) { return null; }
+		if (!nameIndex) {
+			nameIndex = {};
+			Object.keys(appData.systems).forEach(function(id) { var n = appData.systems[id].name; if (n) { nameIndex[n.toLowerCase()] = +id; } });
+		}
+		if (nameIndex[text]) { return nameIndex[text]; }
+		var hits = Object.keys(nameIndex).filter(function(n) { return n.indexOf(text) === 0; });
+		return hits.length === 1 ? nameIndex[hits[0]] : null;
+	}
+
+	function isk(v) {
+		v = Number(v) || 0;
+		if (v >= 1e9) { return (v / 1e9).toFixed(2) + "b"; }
+		if (v >= 1e6) { return (v / 1e6).toFixed(1) + "m"; }
+		if (v >= 1e3) { return (v / 1e3).toFixed(1) + "k"; }
+		return Math.round(v).toString();
+	}
+
+	function esc(s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function(c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+
+	// --- Live data ---
+
+	var state = {
+		activity: {}, activityAt: 0,
+		scan: {}, scanAt: {},
+		eveScout: [], eveScoutAt: 0,
+		route: null, request: 0
+	};
+	var ACTIVITY_MS = 10 * 60 * 1000, SCAN_MS = 5 * 60 * 1000, EVESCOUT_MS = 5 * 60 * 1000;
+
+	function getJSON(url, body) {
+		return fetch(url, body === undefined ? { credentials: "same-origin", headers: { Accept: "application/json" } } : {
+			method: "POST", credentials: "same-origin",
+			headers: { "Content-Type": "application/json", Accept: "application/json" },
+			body: JSON.stringify(body)
+		}).then(function(r) { return r.json().then(function(d) { if (!r.ok || d.error) { throw new Error(d.error || ("HTTP " + r.status)); } return d; }); });
+	}
+
+	function loadActivity(force) {
+		if (!force && Date.now() - state.activityAt < ACTIVITY_MS) { return Promise.resolve(state.activity); }
+		return getJSON("route_api.php?action=activity").then(function(d) {
+			state.activity = {};
+			Object.keys(d.systems || {}).forEach(function(id) { state.activity[+id] = d.systems[id]; });
+			state.activityAt = Date.now();
+			return state.activity;
+		}, function(e) { console.warn("Route: kill activity unavailable", e); return state.activity; });
+	}
+
+	function loadEveScout(force) {
+		if (!force && Date.now() - state.eveScoutAt < EVESCOUT_MS) { return Promise.resolve(state.eveScout); }
+		// The chain map may already hold a fresh copy.
+		if (typeof eveScout !== "undefined" && eveScout.links && eveScout.links.length && !force) {
+			state.eveScout = eveScout.links; state.eveScoutAt = Date.now();
+			return Promise.resolve(state.eveScout);
+		}
+		return getJSON("cached_third_party.php?key=eve-scout-signatures").then(function(d) {
+			state.eveScout = Array.isArray(d) ? d : []; state.eveScoutAt = Date.now(); return state.eveScout;
+		}, function() { return state.eveScout; });
+	}
+
+	function scanSystems(ids) {
+		ids = ids.filter(function(id) { return !(state.scanAt[id] && Date.now() - state.scanAt[id] < SCAN_MS); });
+		if (!ids.length) { return Promise.resolve(false); }
+		return getJSON("route_api.php?action=scan", { systems: ids }).then(function(d) {
+			Object.keys(d.systems || {}).forEach(function(id) { state.scan[+id] = d.systems[id]; state.scanAt[+id] = Date.now(); });
+			return true;
+		}, function(e) { console.warn("Route: zKillboard scan failed", e); return false; });
+	}
+
+	function intelLevels() {
+		var out = {};
+		if (!tripwire.chainIntel) { return out; }
+		var entries = tripwire.chainIntel.entries();
+		Object.keys(entries).forEach(function(id) {
+			var e = entries[id];
+			if (e && e.pilots) { out[+id] = tripwire.chainIntel.summarise(e.pilots).level; }
+		});
+		return out;
+	}
+
+	function dangerData() { return { activity: state.activity, scan: state.scan, intel: intelLevels() }; }
+
+	function currentGraph() {
+		var edges = maskEdges((tripwire.client && tripwire.client.wormholes) || {}, (tripwire.client && tripwire.client.signatures) || {})
+			.concat(eveScoutEdges(state.eveScout));
+		return buildGraph(gateGraph(appData.map.shortest), edges);
+	}
+
+	function avoidSet() {
+		var out = {};
+		if (options.chain.routeIgnore && options.chain.routeIgnore.enabled) {
+			(options.chain.routeIgnore.systems || []).forEach(function(n) { var id = findSystem(n); if (id) { out[id] = true; } });
+		}
+		return out;
+	}
+
+	function gateClosed(from, to) {
+		if (typeof guidance === "undefined" || !guidance.jumpCostModifiers.length) { return false; }
+		var f = from - 30000000, t = to - 30000000;
+		return guidance.jumpCostModifiers.reduce(function(c, m) { return m(f, t, c); }, 1) < 0;
+	}
+
+	// --- Panel ---
+
+	var PREFS_KEY = "tripwire-route-prefs", CARGO_KEY = "tripwire-route-cargo";
+	function prefs() {
+		try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; }
+	}
+	function savePrefs() {
+		var $w = $("#routeWidget");
+		try {
+			localStorage.setItem(PREFS_KEY, JSON.stringify({
+				ship: $w.find(".route-ship").val(), safety: $w.find(".route-safety").val(),
+				security: $w.find(".route-sec").val(), hub: $w.find(".route-hub").val()
+			}));
+		} catch (e) { /* private mode */ }
+	}
+	function opts() {
+		var $w = $("#routeWidget");
+		var d = dangerData();
+		var cache = {};
+		return {
+			ship: $w.find(".route-ship").val() || "cruiser",
+			safety: $w.find(".route-safety").val() || "balanced",
+			security: $w.find(".route-sec").val() || "any",
+			avoid: avoidSet(),
+			gateClosed: gateClosed,
+			danger: function(id) { return cache[id] || (cache[id] = danger(id, d)); },
+			dangerData: d
+		};
+	}
+
+	function status(text, bad) {
+		$("#routeWidget .route-status").text(text || "").toggleClass("route-bad", !!bad);
+	}
+
+	/** Where routes start: the From box, else the active character's location, else the viewed system. */
+	function defaultStart() {
+		var c = tripwire.esi && tripwire.esi.characters && tripwire.esi.characters[options.tracking.active];
+		if (c && c.systemID) { return { id: +c.systemID, who: c.characterName }; }
+		return typeof viewingSystemID !== "undefined" && viewingSystemID ? { id: +viewingSystemID, who: null } : null;
+	}
+	function startSystem() {
+		var text = $("#routeWidget .route-from").val();
+		if (text && text.trim()) {
+			var id = findSystem(text);
+			if (!id) { status("No system called \"" + text.trim() + "\"", true); }
+			return id;
+		}
+		var d = defaultStart();
+		if (!d) { status("Pick a start system", true); }
+		return d && d.id;
+	}
+	function refreshFromPlaceholder() {
+		var d = defaultStart();
+		$("#routeWidget .route-from").attr("placeholder", d ? nameOf(d.id) + (d.who ? " (" + d.who + ")" : " (viewing)") : "System");
+	}
+
+	/**
+	 * Plan with the live data, then let zKillboard look at the hottest systems
+	 * on the route and plan again round what it finds (twice at most).
+	 */
+	function run(title, start, stops, extra) {
+		var mine = ++state.request;
+		status("Planning…");
+		return Promise.all([loadActivity(), loadEveScout()]).then(function() {
+			var graph = currentGraph();
+			function attempt(round) {
+				if (mine !== state.request) { return; }
+				var o = opts();
+				var route = planStops(graph, start, stops, o);
+				if (!route) { status("No route found. Try a bigger ship size setting, or Any space.", true); render(null); return; }
+				route.title = title; route.extra = extra; route.opts = o; route.start = start;
+				state.route = route;
+				render(route);
+				if (SAFETY[o.safety] === 0 || round >= 2) { status(round ? "Checked zKillboard for camps" : ""); return; }
+				var ids = scanCandidates(route, state.activity, {}, 12).filter(function(id) { return !(state.scanAt[id] && Date.now() - state.scanAt[id] < SCAN_MS); });
+				if (!ids.length) { status(round ? "Checked zKillboard for camps" : ""); return; }
+				status("Checking " + ids.length + (ids.length === 1 ? " system" : " systems") + " on zKillboard for camps…");
+				return scanSystems(ids).then(function(changed) {
+					if (!changed) { status("zKillboard check didn't finish; the route uses ESI kills only"); return; }
+					return attempt(round + 1);
+				});
+			}
+			return attempt(0);
+		}).catch(function(e) { console.error(e); status("Route failed: " + e.message, true); });
+	}
+
+	function planTo() {
+		var start = startSystem(); if (!start) { return; }
+		var text = $("#routeWidget .route-to").val();
+		var end = findSystem(text);
+		if (!end) { status(text && text.trim() ? "No system called \"" + text.trim() + "\"" : "Type a destination", true); return; }
+		run("To " + nameOf(end), start, [{ label: nameOf(end), targets: [end] }]);
+	}
+
+	function resupply() {
+		var start = startSystem(); if (!start) { return; }
+		var hub = $("#routeWidget .route-hub").val();
+		var targets = hub === "jita" ? [JITA] : (hub === "amarr" ? [AMARR] : [JITA, AMARR]);
+		run("Resupply", start, [{ label: "Resupply", targets: targets, stations: HUB_STATIONS }]);
+	}
+
+	function sell() {
+		var $paste = $("#routeWidget .route-cargo-paste");
+		var text = $paste.val();
+		if (!text || !text.trim()) {
+			$("#routeWidget .route-cargo").removeClass("hidden");
+			$paste.trigger("focus");
+			status("Paste your cargo (Ctrl+A, Ctrl+C in the hold) and the route plans itself");
+			return;
+		}
+		var start = startSystem(); if (!start) { return; }
+		try { localStorage.setItem(CARGO_KEY, text); } catch (e) { /* private mode */ }
+		var mine = ++state.request;
+		status("Valuing cargo…");
+		Promise.all([getJSON("route_api.php?action=cargo", { text: text }), loadActivity(), loadEveScout()]).then(function(res) {
+			if (mine !== state.request) { return; }
+			var cargo = res[0], stops = [], notes = [];
+			if (cargo.blue && cargo.blue.value > 0) {
+				stops.push({ label: "Blue loot buyer", kind: "blue", targets: guidance_profiles.blueLootSystems.map(function(x) { return x + 30000000; }) });
+				notes.push("Blue loot " + isk(cargo.blue.value) + " to the nearest Sleeper buyer");
+			}
+			if (cargo.red && cargo.red.value > 0) {
+				stops.push({ label: "Red loot buyer", kind: "red", targets: guidance_profiles.redLootSystems.map(function(x) { return x + 30000000; }) });
+				notes.push("Red loot " + isk(cargo.red.value) + " to the nearest CONCORD/DED/SCC buyer");
+			}
+			var hubLine = null;
+			if (cargo.hubs && cargo.hubs.length) {
+				var graph = currentGraph(), o = opts(), costs = {};
+				cargo.hubs.forEach(function(h) { var r = cheapest(graph, start, [h.systemID], o); costs[h.systemID] = r ? r.cost : null; });
+				var hub = chooseHub(cargo.hubs, costs);
+				if (hub) {
+					var stations = {}; stations[hub.systemID] = hub.station;
+					stops.push({ label: hub.name, kind: "hub", targets: [hub.systemID], stations: stations, last: true });
+					notes.push("Market goods " + isk(hub.buy) + " (buy orders) at " + hub.name);
+					hubLine = cargo.hubs.slice().sort(function(a, b) { return b.buy - a.buy; }).map(function(h) {
+						return h.name + " " + isk(h.buy) + (costs[h.systemID] === null ? " (no route)" : "");
+					}).join(" · ");
+				} else if (cargo.market && cargo.market.length) {
+					notes.push("No hub buys the market goods");
+				}
+			}
+			if (cargo.unmatched && cargo.unmatched.length) { notes.push(cargo.unmatched.length + " line(s) not recognised"); }
+			if (!stops.length) { status("Nothing in that paste has a buyer", true); return; }
+			$("#routeWidget .route-cargo").addClass("hidden");
+			return run("Sell", start, stops, { notes: notes, hubs: hubLine });
+		}).catch(function(e) { status("Couldn't value the cargo: " + e.message, true); });
+	}
+
+	function hopLine(from, to, edge) {
+		var bits = [edge.source === "eve-scout" ? "EVE-Scout" : "chain"];
+		if (edge.type && edge.type !== "K162") { bits.push(edge.type); }
+		if (edge.life === "critical") { bits.push("EOL"); } else if (edge.life === "<1h") { bits.push("<1h"); }
+		if (edge.mass === "critical") { bits.push("crit"); } else if (edge.mass === "destab") { bits.push("destab"); }
+		return "Take <b>" + esc(edge.sig || "???") + "</b>" + (edge.name ? " \"" + esc(edge.name) + "\"" : "") + " in " + esc(nameOf(from)) +
+			" to " + esc(nameOf(to)) + " <span class='route-dim'>(" + esc(bits.join(", ")) + ")</span>";
+	}
+
+	function render(route) {
+		var $out = $("#routeWidget .route-result");
+		if (typeof Tooltips !== "undefined") { Tooltips.detach($out.find("[data-tooltip]")); }
+		if (!route) { $out.empty(); return; }
+		var html = [], warnings = [], holes = [], jumps = 0;
+		var o = route.opts;
+		html.push("<div class='route-head'><b>" + esc(route.title) + "</b> from " + esc(nameOf(route.start)));
+		route.legs.forEach(function(l) { jumps += l.path.length - 1; });
+		html.push(" · " + jumps + (jumps === 1 ? " jump" : " jumps"));
+		html.push("</div>");
+		var wps = waypoints(route);
+		if (wps.length) { html.push(pushMarkup()); }
+		if (route.extra && route.extra.notes) { html.push("<div class='route-dim'>" + route.extra.notes.map(esc).join(" · ") + "</div>"); }
+		if (route.extra && route.extra.hubs) { html.push("<div class='route-dim'>Buy value by hub: " + esc(route.extra.hubs) + "</div>"); }
+
+		var warned = {};
+		route.legs.forEach(function(leg, li) {
+			var end = leg.path[leg.path.length - 1];
+			html.push("<div class='route-leg'><span class='route-stop'>" + (route.legs.length > 1 ? (li + 1) + ". " : "") + esc(leg.stop.label) + ": " +
+				"<a href='.?system=" + encodeURIComponent(nameOf(end)) + "'>" + esc(nameOf(end)) + "</a> " + (leg.path.length > 1 ? (leg.path.length - 1) + "j" : "(same system)") + "</span><br/><span class='route-path'>");
+			leg.path.forEach(function(id, i) {
+				if (i === 0 && li > 0) { return; }
+				var sys = systemData(id), d = o.danger(id), edge = i > 0 ? leg.edges[i - 1] : null;
+				var tip = (sys.name || id) + " (" + (sys.security !== undefined ? (+sys.security).toFixed(2) : "?") + ")" + (edge ? " via " + (edge.sig || "wormhole") : "") +
+					(d.reasons.length ? "\n" + d.reasons.join("\n") : "");
+				html.push((edge ? "<span class='route-hole' data-tooltip='Wormhole'>~</span>" : "") +
+					"<span class='route-sys " + esc(sys.systemTypeClass || "") + " route-danger-" + d.level + "' data-systemid='" + id + "' data-tooltip='" + esc(tip) + "'>" +
+					(sys.pathSymbol || "■") + "</span>");
+				if (d.level === "high" || d.level === "medium") {
+					if (!warned[id]) { warned[id] = true; warnings.push("<span class='route-danger-" + d.level + "'>" + esc(nameOf(id)) + "</span>: " + esc(d.reasons.join("; "))); }
+				}
+				if (edge) { holes.push(hopLine(leg.path[i - 1], id, edge)); }
+			});
+			html.push("</span></div>");
+		});
+		if (holes.length) { html.push("<div class='route-holes'>" + holes.join("<br/>") + "</div>"); }
+		if (warnings.length) {
+			html.push("<div class='route-warn'><b>Watch out</b>" + (SAFETY[o.safety] === 0 ? " (Fastest mode ignores these)" : " (no way round, or it's quicker through)") + "<br/>" + warnings.join("<br/>") + "</div>");
+		}
+		$out.html(html.join(""));
+		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
+	}
+
+	// --- Who gets the route ---
+	// A checklist of the linked characters. Ticks are remembered per
+	// character; one never ticked or unticked starts ticked when it is in the
+	// tracked group, so the default is still "every tracked character".
+
+	var PICK_KEY = "tripwire-route-recipients";
+	function picks() {
+		try { return JSON.parse(localStorage.getItem(PICK_KEY)) || {}; } catch (e) { return {}; }
+	}
+	function setPick(characterID, on) {
+		var p = picks(); p[characterID] = !!on;
+		try { localStorage.setItem(PICK_KEY, JSON.stringify(p)); } catch (e) { /* private mode */ }
+	}
+	/** Linked characters, tracked ones first: [{character, tracked, ticked}] */
+	function recipients(saved) {
+		var chars = (tripwire.esi && tripwire.esi.characters) || {};
+		saved = saved || picks();
+		return Object.keys(chars).map(function(id) {
+			var tracked = typeof tracking === "undefined" || tracking.isGrouped(id);
+			return { character: chars[id], tracked: tracked, ticked: saved[id] !== undefined ? !!saved[id] : tracked };
+		}).sort(function(a, b) { return (b.tracked - a.tracked) || String(a.character.characterName).localeCompare(String(b.character.characterName)); });
+	}
+	function pushTargets() {
+		return recipients().filter(function(r) { return r.ticked; }).map(function(r) { return r.character; });
+	}
+	function pushMarkup() {
+		var list = recipients();
+		if (!list.length) { return "<div class='route-push-row route-dim'>Link a character in the tracking bar to send routes to the game.</div>"; }
+		var ticked = list.filter(function(r) { return r.ticked; }).length;
+		return "<div class='route-push-row'><button type='button' class='route-push'" + (ticked ? "" : " disabled") + ">Set waypoints (" + ticked + ")</button> " +
+			list.map(function(r) {
+				var c = r.character;
+				return "<label class='route-recipient" + (r.tracked ? "" : " route-dim") + "'" + (r.tracked ? "" : " title='Not in the tracked group'") + ">" +
+					"<input type='checkbox' class='route-recipient-check' data-characterid='" + esc(c.characterID) + "'" + (r.ticked ? " checked" : "") + "> " +
+					esc(c.characterName) + (c.systemID ? " <span class='route-dim'>(" + esc(nameOf(c.systemID)) + ")</span>" : "") + "</label>";
+			}).join(" ") + "</div>";
+	}
+	function refreshPushRow() {
+		var $row = $("#routeWidget .route-push-row");
+		if ($row.length) { $row.replaceWith(pushMarkup()); }
+	}
+
+	/** Push the route to the ticked characters as waypoints, in order (one character's calls one after another). */
+	function push() {
+		var route = state.route; if (!route) { return; }
+		var wps = waypoints(route);
+		var chars = pushTargets();
+		if (!wps.length) { return; }
+		if (!chars.length) { status("Tick at least one character to send the route to", true); return; }
+		status("Setting " + wps.length + " waypoints for " + chars.length + (chars.length === 1 ? " character" : " characters") + "…");
+		var results = chars.map(function(c) {
+			return wps.reduce(function(p, id, i) {
+				return p.then(function() {
+					return new Promise(function(resolve, reject) { tripwire.esi.setDestination(id, c.characterID, i === 0).done(resolve).fail(function(xhr) { reject(xhr && xhr.status); }); });
+				});
+			}, Promise.resolve()).then(function() { return { c: c, ok: true }; }, function(code) { return { c: c, ok: false, code: code }; });
+		});
+		Promise.all(results).then(function(rs) {
+			var ok = rs.filter(function(r) { return r.ok; }).map(function(r) { return r.c.characterName; });
+			var bad = rs.filter(function(r) { return !r.ok; }).map(function(r) { return r.c.characterName + (r.code ? " (" + r.code + ")" : ""); });
+			status(ok.length ? "Waypoints set for " + ok.join(", ") : "");
+			if (ok.length && typeof Notify !== "undefined") { Notify.trigger("Route set for " + ok.join(", "), "green", 5000); }
+			if (bad.length && typeof Notify !== "undefined") { Notify.trigger("Waypoints failed for " + bad.join(", ") + ". Are they logged in?", "red", 10000); }
+		});
+	}
+
+	function init() {
+		var $w = $("#routeWidget");
+		if (!$w.length) { return; }
+		var $ship = $w.find(".route-ship");
+		Object.keys(SHIPS).forEach(function(k) { $ship.append($("<option></option>").val(k).text(SHIPS[k].label)); });
+		var p = prefs();
+		$ship.val(p.ship || "cruiser");
+		if (p.safety) { $w.find(".route-safety").val(p.safety); }
+		if (p.security) { $w.find(".route-sec").val(p.security); }
+		if (p.hub) { $w.find(".route-hub").val(p.hub); }
+		try { var saved = localStorage.getItem(CARGO_KEY); if (saved) { $w.find(".route-cargo-paste").val(saved); } } catch (e) { /* private mode */ }
+		refreshFromPlaceholder();
+		setInterval(function() { refreshFromPlaceholder(); if (!$w.find(".route-push-row :focus").length) { refreshPushRow(); } }, 5000);
+
+		$w.on("change", "select", function() {
+			savePrefs();
+			if (state.route && !$(this).hasClass("route-hub")) { replan(); }
+		});
+		$w.on("click", ".route-plan", function(e) { e.preventDefault(); planTo(); });
+		$w.on("keydown", ".route-to, .route-from", function(e) { if (e.key === "Enter") { e.preventDefault(); planTo(); } });
+		$w.on("click", ".route-resupply", function(e) { e.preventDefault(); resupply(); });
+		$w.on("click", ".route-sell", function(e) { e.preventDefault(); sell(); });
+		$w.on("click", ".route-cargo-toggle", function(e) { e.preventDefault(); $w.find(".route-cargo").toggleClass("hidden"); });
+		$w.on("paste", ".route-cargo-paste", function() { setTimeout(sell, 0); });
+		$w.on("click", ".route-push", function(e) { e.preventDefault(); push(); });
+		$w.on("change", ".route-recipient-check", function() {
+			setPick(this.getAttribute("data-characterid"), this.checked);
+			var n = $w.find(".route-recipient-check:checked").length;
+			$w.find(".route-push").text("Set waypoints (" + n + ")").prop("disabled", !n);
+		});
+		$w.on("click", ".route-sys", function() { var id = this.getAttribute("data-systemid"); if (id && tripwire.systemChange) { tripwire.systemChange(id); } });
+		$w.on("click", ".route-reload", function(e) {
+			e.preventDefault();
+			state.scanAt = {}; state.activityAt = 0; state.eveScoutAt = 0;
+			if (state.route) { replan(); }
+			else { loadActivity(true); }
+		});
+	}
+
+	/** Plan the last route again with the current settings and data. */
+	function replan() {
+		var r = state.route; if (!r) { return; }
+		var stops = r.legs.map(function(l) { return l.stop; });
+		run(r.title, r.start, stops, r.extra);
+	}
+
+	if (typeof $ === "function" && $.fn && typeof document !== "undefined") { $(init); }
+
+	return {
+		init: init, replan: replan,
+		// exposed for tests
+		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
+		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub,
+		waypoints: waypoints, recipients: recipients, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
+	};
+})();
