@@ -177,6 +177,11 @@ Run these in the `tripwire` folder.
 Updates apply any database changes on their own before the site comes back
 (the `migrate` step). Take a backup first if you're nervous.
 
+If `git pull` stops with "your local changes to public/js/combine.js would be
+overwritten", that's the daily universe data refresh (see below). Run
+`git checkout public/js/combine.js`, pull again, and the next refresh
+redoes it.
+
 ## Backups
 
 A backup of the database is written every night to the `backups/` folder, and
@@ -231,6 +236,35 @@ stack; there is nothing to configure. It keeps 24 hours of kills; set
 `docker compose -f docker-compose.hosted.yml logs killfeed`: every 10 minutes it
 logs how many kills it stored.
 
+## Map and pilot intel
+
+Sovereignty, sov fights, incursions and raidable skyhooks on the chain map,
+war targets and pilot history in Intel, and corp member lists from EVE Who
+all come from public data, so there's nothing to set up (details in the
+[README](README.md#where-the-intel-comes-from)). The `cron` container
+refreshes the list of running wars every hour. Check it with
+`docker compose -f docker-compose.hosted.yml logs cron | grep wars`.
+
+## Universe data updates
+
+Once a day the `cron` container checks CCP's Static Data Export for new
+systems, regions, stargates and ships, and updates `public/js/combine.js` when
+anything changed (details in the
+[README](README.md#universe-data-from-the-sde)). Nothing to set up: the
+`migrate` step gives that one file to the web server user on every start so
+the job can write it. Check it with
+`docker compose -f docker-compose.hosted.yml logs cron | grep sde`. Most days
+it logs `no SDE tables changed`.
+
+To see what the next update would change without writing anything:
+
+```bash
+docker compose exec -u www-data cron php sde.cron.php --dry-run --force
+```
+
+To stop the updates, set `SDE_AUTO_REFRESH=false` in `.env` and run
+`docker compose up -d`.
+
 ## Security
 
 What this setup does for you:
@@ -267,4 +301,10 @@ What's up to you:
   `docker compose logs mysql migrate`. If you changed the passwords in `.env`
   after the first start, the database still has the old ones: put the old
   `.env` back.
+- **No kill badges on the map, or the Route panel says the live feed is
+  down.** Run `docker compose logs killfeed`. It should log stored kills every
+  10 minutes.
+- **The universe data update logs `cannot write`.** The `migrate` step didn't
+  get to hand `public/js/combine.js` to the web server user. Run
+  `docker compose up -d` again and check `docker compose logs migrate`.
 - **Start completely fresh (deletes all data):** `docker compose down -v`.
