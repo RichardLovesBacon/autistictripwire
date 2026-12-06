@@ -2,6 +2,7 @@
 // JSON backend for the Route panel (app/js/route-planner.js); see route.inc.php.
 //   GET  ?action=evescout                    -> {signatures: [...]} EVE-Scout's Thera/Turnur connections
 //   GET  ?action=activity                    -> {systems: {systemID: [shipKills, podKills]}} for the last hour
+//   POST ?action=live   {"systems": [ids]}   -> {live, systems: {systemID: verdict}} from the live kill feed, every system asked
 //   POST ?action=scan   {"systems": [ids]}   -> {systems: {systemID: verdict}} from zKillboard, at most 12 systems
 //   POST ?action=cargo  {"text": "..."}      -> blue/red loot and the market value of the rest at each hub
 
@@ -29,6 +30,25 @@ if ($action === 'evescout') {
 	$r = tp_http('GET', 'https://api.eve-scout.com/v2/public/signatures', null, 300);
 	if (!is_array($r['json'])) tp_json_out(array('error' => 'EVE-Scout unavailable: ' . $r['error']), 502);
 	tp_json_out(array('signatures' => $r['json'], 'stale' => $r['error'] !== null));
+}
+
+if ($action === 'live') {
+	// Camp/gank verdicts for every system on a route from the live kill feed
+	// (killfeed.worker.php): fresher than ESI's hourly numbers and no
+	// zKillboard request per system. {live: false} when the worker isn't
+	// running; the panel then falls back to action=scan.
+	require_once('../db.php');
+	require_once('../killfeed.inc.php');
+	$raw = json_decode((string) file_get_contents('php://input'), true);
+	$ids = tp_killfeed_system_ids(isset($raw['systems']) ? $raw['systems'] : array(), 400);
+	$state = tp_killfeed_state($mysql);
+	if (!$state['live']) tp_json_out(array('live' => false, 'systems' => new stdClass()));
+	try {
+		$out = tp_killfeed_verdicts($mysql, $ids, time(), 'tp_esi_type_groups');
+	} catch (PDOException $e) {
+		tp_json_out(array('live' => false, 'systems' => new stdClass()));
+	}
+	tp_json_out(array('live' => true, 'polledAt' => $state['polledAt'], 'systems' => (object) $out));
 }
 
 if ($action === 'scan') {

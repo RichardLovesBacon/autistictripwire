@@ -41,6 +41,7 @@
 - Modify your web server to serve Tripwire from the `tripwire/public` folder so the files like `config.php` and `db.inc.php` are not accessible via URL
 - Setup a CRON or schedule for `system_activity.cron.php` to run at the top of every hour. CRON: `0 * * * * php /dir/to/system_activity.cron.php`
 - Setup a CRON or schedule for `account_update.cron.php` to run every 3 minutes or however often you want to check for corporation changes. CRON: `*/3 * * * * php /dir/to/account_update.cron.php`
+- Run `php killfeed.worker.php` as a long-running service (systemd, supervisor, or the Docker `killfeed` service) for live kills on the chain map and in the Route panel. It is not a cron job: it reads zKillboard's stream continuously. See [Live kill feed](#live-kill-feed).
 - If you are using SELinux: Tripwire needs access to the 'cache' directory inside the deployment directory, usually /var/www/tripwire. You need to make this a write-access directory via SELinux labelling: `semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/tripwire/cache(/.*)?"` - then relabel the directory `restorecon -R -v /var/www/tripwire`
 
 
@@ -54,9 +55,9 @@
 3. `docker compose -f docker-compose.local.yml up -d --build`
 4. Open http://localhost
 
-On first start the `db-seed` container loads the schema, `config.php` and `db.inc.php` are created from `.docker/local/` (they read `.env`), and a `cron` container runs the scheduled jobs from `crontab-tw.txt`.
+On first start the `db-seed` container loads the schema, `config.php` and `db.inc.php` are created from `.docker/local/` (they read `.env`), a `cron` container runs the scheduled jobs from `crontab-tw.txt`, and a `killfeed` container reads zKillboard's live kill stream.
 
-- Logs: `docker compose -f docker-compose.local.yml logs -f php-fpm cron`
+- Logs: `docker compose -f docker-compose.local.yml logs -f php-fpm cron killfeed`
 - Stop: `docker compose -f docker-compose.local.yml down` (data is kept)
 - Start over with an empty database: `docker compose -f docker-compose.local.yml down -v`
 - Database UI: `docker compose -f docker-compose.local.yml --profile tools up -d adminer`, then http://localhost:8081 (server `mysql`)
@@ -70,6 +71,20 @@ Two panels in the main view, **Intel** and **Price check** (below the chain map 
 - **Price check**: paste items (inventory, container, contract, cargo scan, EFT fit, or `Item x 5` lines) and get sell, buy and split values at Jita, Amarr, Dodixie, Rens or Hek from Fuzzwork market data, with ESI average prices for anything not traded at the hub.
 
 All third-party calls go out from PHP (`thirdparty.inc.php`) with the `USER_AGENT` from `config.php`, gzip, and a disk cache in `cache/thirdparty/`. zKillboard requests from the whole install are serialised and spaced at least a second apart, stats are cached for an hour, and a 429 from zKillboard pauses lookups for a minute. Put contact details in `USER_AGENT` (zKillboard and ESI both ask for them).
+
+### Live kill feed
+
+Every kill in New Eden reaches Tripwire within seconds, from zKillboard's [R2Z2 stream](https://github.com/zKillboard/zKillboard/wiki/API-(R2Z2)) (the replacement for RedisQ, which zKillboard shut down on 31 May 2026). It drives three things:
+
+- **Kill badges on the chain map**: each system on the chain with player kills in the last hour gets a ☠ badge with the count, red when the newest is under 10 minutes old, amber under 30, grey after. Hover for the ships, values and ages; click for the system on zKillboard.
+- **Kill alerts**: a kill in any system on your chain after you open Tripwire pops a red notice, and a desktop notification when the tab is in the background (the browser asks once for permission when you save Options with alerts on).
+- **Route panel**: every system on a planned route is checked against the last hour of kills for camps, smartbombers, bubbles and ganks, instead of asking zKillboard about the 12 hottest. Reasons say "(live kill feed)".
+
+Both chain map features can be turned off in Options > Chain Map ("Show Live Kills on Chain Map", "Alert on New Kills in Chain").
+
+How it works: `killfeed.worker.php` runs continuously (the `killfeed` service in all three Docker stacks), reads the stream one file at a time (about 100 ms apart while catching up, every 6 seconds once current, with backoff on errors), and stores a trimmed copy of each kill in the `live_kills` table for `KILLFEED_KEEP_HOURS` (default 24). Its position is saved in `killfeed_state`, so a restart picks up where it stopped. Both tables are created by `db-update.php`: open Tripwire once after updating, and the worker waits until they exist. The browser asks `killfeed_api.php` for the chain's systems every 20 seconds.
+
+If the worker isn't running, nothing is drawn (an empty chain never reads as quiet when the feed is down) and the Route panel goes back to asking zKillboard. Check it with `docker compose -f docker-compose.local.yml logs killfeed`: it logs how many kills it stored every 10 minutes. `php killfeed.worker.php --once` reads until caught up and exits, for a quick test. The stored kills use roughly 30-60 MB for 24 hours.
 
 ### Structure timers
 
@@ -93,7 +108,8 @@ To turn it on:
 The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger:
 
 - **ESI kills**: ship and pod kills per system in the last hour, for the whole map in one call (cached 10 minutes).
-- **zKillboard**: after planning, the hottest systems on the route (up to 12) are read on zKillboard for the shape of a camp: kills on a stargate, smartbombs, interdictors/HICs on a gate, or CONCORD on the mail (a highsec gank). The route is then planned again round what was found.
+- **Live kill feed**: when the `killfeed` worker is running, every system on the route is read from the last hour of live kills for the shape of a camp (below), minutes old rather than ESI's hourly numbers, and the route is planned again round what was found. zKillboard is then not asked at all.
+- **zKillboard** (when the live feed isn't running): after planning, the hottest systems on the route (up to 12) are read on zKillboard for the shape of a camp: kills on a stargate, smartbombs, interdictors/HICs on a gate, or CONCORD on the mail (a highsec gank). The route is then planned again round what was found.
 - **Scout intel**: systems with danger/caution intel badges on the chain map.
 - The avoid list from Options (when on) and Zarzakh, as the chain map's own routing does.
 

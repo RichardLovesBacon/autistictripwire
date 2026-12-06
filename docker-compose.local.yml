@@ -74,6 +74,25 @@ services:
       - php-fpm
     restart: unless-stopped
 
+  # Live killmails from zKillboard's R2Z2 stream into the live_kills table
+  # (killfeed.worker.php): kill badges and alerts on the chain map, and the
+  # Route panel's camp check. One polite request at a time; keeps 24 hours.
+  killfeed:
+    build: .docker/php-fpm
+    env_file: .env
+    volumes:
+      - ./:/opt/app
+    working_dir: /opt/app
+    command:
+      - sh
+      - -c
+      - |
+        until [ -f config.php ] && [ -f db.inc.php ]; do sleep 2; done
+        exec php killfeed.worker.php
+    depends_on:
+      - php-fpm
+    restart: unless-stopped
+
   mysql:
     image: mysql:8.0.40
     environment:

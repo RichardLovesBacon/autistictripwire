@@ -130,7 +130,7 @@ var routePlanner = (function() {
 		}
 		if (scan && scan.verdict && scan.verdict !== "quiet") {
 			score += +scan.score || 0;
-			reasons.push(scan.label + " (zKillboard)");
+			reasons.push(scan.label + (scan.source === "live" ? " (live kill feed)" : " (zKillboard)"));
 		}
 		// Lowsec and nullsec are riskier than their kill count shows: gate guns
 		// don't stop a camp, and there's no CONCORD.
@@ -351,9 +351,9 @@ var routePlanner = (function() {
 		eveScout: [], eveScoutAt: 0,
 		route: null, request: 0,
 		// What the last plan had to go on, shown under the route.
-		sources: { activity: null, eveScout: null, scanned: 0, scanError: null }
+		sources: { activity: null, eveScout: null, scanned: 0, scanError: null, live: null }
 	};
-	var ACTIVITY_MS = 10 * 60 * 1000, SCAN_MS = 5 * 60 * 1000, EVESCOUT_MS = 5 * 60 * 1000;
+	var ACTIVITY_MS = 10 * 60 * 1000, SCAN_MS = 5 * 60 * 1000, EVESCOUT_MS = 5 * 60 * 1000, LIVE_MS = 60 * 1000;
 
 	function getJSON(url, body) {
 		return fetch(url, body === undefined ? { credentials: "same-origin", headers: { Accept: "application/json" } } : {
@@ -403,6 +403,29 @@ var routePlanner = (function() {
 			state.sources.scanError = d.errors && d.errors.length ? d.errors[0] : null;
 			return Object.keys(d.systems || {}).length > 0;
 		}, function(e) { console.warn("Route: zKillboard scan failed", e); state.sources.scanError = e.message; return false; });
+	}
+
+	/**
+	 * Every system on the route against the live kill feed (killfeed.worker.php):
+	 * the last hour of kills read for camps and ganks, minutes old rather than
+	 * ESI's hourly roll-up, and no zKillboard request per system.
+	 * Resolves {live, changed}: live false when the feed isn't running (then
+	 * the zKillboard scan is used), changed when a verdict got worse.
+	 */
+	function liveScan(ids) {
+		ids = ids.filter(function(id) { var s = state.scan[id]; return !(s && s.source === "live" && Date.now() - state.scanAt[id] < LIVE_MS); });
+		if (!ids.length) { return Promise.resolve({ live: !!(state.sources.live && state.sources.live.ok), changed: false }); }
+		return getJSON("route_api.php?action=live", { systems: ids }).then(function(d) {
+			if (!d.live) { state.sources.live = { ok: false }; return { live: false, changed: false }; }
+			var changed = false;
+			Object.keys(d.systems || {}).forEach(function(id) {
+				var v = d.systems[id], before = state.scan[+id];
+				if (v.verdict !== "quiet" && (!before || before.verdict !== v.verdict || (+before.score || 0) < (+v.score || 0))) { changed = true; }
+				state.scan[+id] = v; state.scanAt[+id] = Date.now();
+			});
+			state.sources.live = { ok: true, checked: ids.length };
+			return { live: true, changed: changed };
+		}, function(e) { console.warn("Route: live kill feed unavailable", e); state.sources.live = { ok: false, error: e.message }; return { live: false, changed: false }; });
 	}
 
 	function intelLevels() {
@@ -561,7 +584,18 @@ var routePlanner = (function() {
 				route.why = explain(graph, start, stops, o, route);
 				state.route = route;
 				render(route);
-				if (SAFETY[o.safety] === 0 || round >= 2) { status(round ? "Checked zKillboard for camps" : ""); return; }
+				if (SAFETY[o.safety] === 0 || round >= 2) { status(round ? "Checked for camps" : ""); return; }
+				return liveScan(routeSystems(route)).then(function(live) {
+					if (mine !== state.request) { return; }
+					if (live.live) {
+						if (live.changed) { return attempt(round + 1); }
+						status("Checked the live kill feed for camps");
+						return;
+					}
+					return zkillScan(route, round);
+				});
+			}
+			function zkillScan(route, round) {
 				var ids = scanCandidates(route, state.activity, {}, 12).filter(function(id) { return !(state.scanAt[id] && Date.now() - state.scanAt[id] < SCAN_MS); });
 				if (!ids.length) { status(round ? "Checked zKillboard for camps" : ""); return; }
 				status("Checking " + ids.length + (ids.length === 1 ? " system" : " systems") + " on zKillboard for camps…");
@@ -738,7 +772,8 @@ var routePlanner = (function() {
 		var src = state.sources, bits = [];
 		var a = src.activity;
 		bits.push(!a ? "ESI kills: not loaded" : (a.ok ? "ESI kills (last hour): " + a.count + " systems with kills" : "ESI kills unavailable (" + a.error + ")"));
-		bits.push(src.scanned ? "zKillboard: " + src.scanned + " checked" : "zKillboard: nothing to check");
+		if (src.live && src.live.ok) { bits.push("live kill feed: every system checked"); }
+		else { bits.push(src.scanned ? "zKillboard: " + src.scanned + " checked" : "zKillboard: nothing to check"); }
 		if (src.scanError) { bits.push("zKillboard error: " + src.scanError); }
 		var n = eveScoutEdges(state.eveScout).length / 2;
 		var e = src.eveScout;
