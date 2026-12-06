@@ -744,6 +744,12 @@ $("#chainParent").contextmenu({
 				var toggle = options.chain.tabs[options.chain.active] ? ($.inArray(id, options.chain.tabs[options.chain.active].collapsed) == -1 ? true : false) : true;
 				chain.renderer.collapse(id, toggle);
 				break;
+			case "clearIntel":
+				tripwire.chainIntel.clear(id);
+				break;
+			case "clearAllIntel":
+				tripwire.chainIntel.clearAll();
+				break;
 			case "copySystemName": 
 				const systemName = tripwire.systems[id].name;
 				navigator.clipboard.writeText(systemName); 
@@ -778,6 +784,9 @@ $("#chainParent").contextmenu({
 		$(this).contextmenu("enableEntry", "setDestAll", kspace && groupCount > 0);
 		$(this).contextmenu("enableEntry", "addWayAll", kspace && groupCount > 0);
 		$(this).contextmenu("enableEntry", "showMap", false);
+		const intel = tripwire.chainIntel ? tripwire.chainIntel.entries() : {};
+		$(this).contextmenu("enableEntry", "clearIntel", !!intel[systemID]);
+		$(this).contextmenu("enableEntry", "clearAllIntel", Object.keys(intel).length > 0);
 		$('#setDestAllMenuItem').text('Set Destination (' + groupCount + ' Tracked)');
 		$('#addWayAllMenuItem').text('Add Waypoint (' + groupCount + ' Tracked)');
 		
