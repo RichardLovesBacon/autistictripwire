@@ -40,10 +40,27 @@ Log out and back in so the `docker` group takes effect, then check it with
 `docker compose version`. Docker starts at boot on its own.
 
 **Windows:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-and [Git for Windows](https://git-scm.com/download/win). In Docker Desktop's
-settings turn on **Start Docker Desktop when you sign in**, and in Windows set
-**Sleep** to **Never**. Run every command below in **Git Bash**, which comes
-with Git for Windows.
+and WSL (Windows Subsystem for Linux):
+
+1. Open PowerShell as administrator and run `wsl --install`. Restart when it
+   asks, then open the **Ubuntu** app from the Start menu and pick a Linux
+   username and password.
+2. In Docker Desktop open **Settings → Resources → WSL integration** and turn
+   it on for **Ubuntu**. Click **Apply & restart**.
+3. In Docker Desktop's settings turn on **Start Docker Desktop when you sign
+   in**, and in Windows set **Sleep** to **Never**.
+4. Run every command below in the **Ubuntu** window (or type `wsl` in
+   PowerShell to get there). Check it with `docker compose version`.
+
+**Keep the code inside WSL, not on the C: drive.** Clone it from the Ubuntu
+window into your Linux home folder (`~`), as step 2 does. If the folder is
+under `C:\` (in WSL that's `/mnt/c/...`), Docker has to copy every file across
+from Windows on each build, and the build seems to hang for many minutes at a
+line like `Image tripwire-local-nginx Building`. If that's already happened,
+press Ctrl-C, clone again in `~`, and copy your `.env` across, for example
+`cp /mnt/c/Users/YOU/tripwire/.env ~/tripwire/`. From then on, run `git pull`
+and every `docker compose` command from `~/tripwire` in WSL. In Windows
+Explorer the folder is at `\\wsl$\Ubuntu\home\<you>\tripwire` if you need it.
 
 ## 2. Get the code
 
@@ -183,6 +200,69 @@ answer `200 OK`.
 Send everyone the address and the [user guide](USER-GUIDE.md). It covers
 logging in, adding characters, and how to use each panel: the chain map,
 Intel, the Route planner, Fleet, Structures and wormhole rolling.
+
+## Another way: the local stack behind Tailscale Funnel
+
+If you already run Tripwire on the computer with `docker-compose.local.yml`
+(the README's local setup) and just want friends to reach it, you can put
+Tailscale Funnel in front of it instead of moving to the hosted stack. This is
+quicker, but the local stack has no nightly backups and doesn't apply database
+updates on its own, so the hosted stack above is the better long-term home.
+
+1. **Get the local stack running.** On Windows, clone inside WSL as described
+   in [step 1](#1-install-docker-and-git). Copy `.env.local.example` to `.env`
+   and fill in your EVE Client ID and Secret. You don't need to create
+   `config.php`: on first start it's copied from
+   `.docker/local/config.local.php`, which reads its settings from `.env`.
+   Start it with `docker compose -f docker-compose.local.yml up -d --build`
+   and check `http://localhost` opens on the computer.
+2. **Install Tailscale on the computer itself** from
+   [tailscale.com/download](https://tailscale.com/download) (on Windows, the
+   normal Windows app) and sign in. In the admin console under **DNS**, make
+   sure **MagicDNS** and **HTTPS Certificates** are on.
+3. **Open the funnel.** In a terminal on that computer (PowerShell on
+   Windows), run:
+
+   ```
+   tailscale funnel --bg 80
+   ```
+
+   If Funnel isn't enabled for your tailnet yet, it prints a link: open it
+   and approve. (Or add the `funnel` node attribute in **Access controls**, as
+   Tailscale's [Funnel docs](https://tailscale.com/kb/1223/funnel) describe.)
+   It then prints your address, like `https://nuc.tail1234.ts.net`.
+   `tailscale funnel status` shows it again later. `--bg` keeps it running
+   after you close the window and across restarts.
+4. **Tell Tripwire its address.** Edit `.env` (`nano .env` in WSL) and set
+   both of these, using your own address:
+
+   ```
+   EVE_SSO_REDIRECT=https://nuc.tail1234.ts.net/index.php?mode=sso
+   CDN_DOMAIN=nuc.tail1234.ts.net
+   ```
+
+   `CDN_DOMAIN` is the address the pages load their CSS, scripts and images
+   from. It defaults to `localhost`, which works on the computer itself, but
+   anyone else sees an unstyled page and `ERR_CONNECTION_REFUSED` errors for
+   `localhost/css/...` in the browser console.
+5. **Match the EVE application.** At
+   <https://developers.eveonline.com/applications>, edit your application and
+   set its **Callback URL** to exactly the same
+   `https://.../index.php?mode=sso` address.
+6. **Restart so the containers read `.env` again:**
+
+   ```bash
+   docker compose -f docker-compose.local.yml up -d --force-recreate
+   ```
+
+   If this `config.php` was ever edited by hand or came from an older version,
+   delete it first (`rm config.php`) so it's created fresh from `.env`.
+7. **Test from outside.** On a phone with Wi-Fi off, open the `ts.net`
+   address and log in with EVE. If login fails, the two callback addresses
+   almost always differ by a character.
+
+For this setup, use `docker compose -f docker-compose.local.yml` wherever the
+commands below say `docker compose`.
 
 ## Everyday commands
 
@@ -445,4 +525,13 @@ What's up to you:
 - **The universe data update logs `cannot write`.** The `migrate` step didn't
   get to hand `public/js/combine.js` to the web server user. Run
   `docker compose up -d` again and check `docker compose logs migrate`.
+- **The page loads without its styling, and the browser console shows
+  `ERR_CONNECTION_REFUSED` for `localhost/css/...` and `localhost/js/...`.**
+  This is the local stack with `CDN_DOMAIN` still at its default of
+  `localhost`. Set `CDN_DOMAIN` in `.env` to your address without `https://`
+  and run `docker compose -f docker-compose.local.yml up -d --force-recreate`.
+  See [the local stack behind Tailscale Funnel](#another-way-the-local-stack-behind-tailscale-funnel).
+- **On Windows, the build sits at `Building` for ages.** The code is on the C:
+  drive. Clone it inside WSL instead, as in
+  [step 1](#1-install-docker-and-git).
 - **Start completely fresh (deletes all data):** `docker compose down -v`.
