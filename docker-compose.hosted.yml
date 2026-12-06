@@ -1,0 +1,236 @@
+# Hosted Tripwire for a shared instance on a home server (a NUC, a spare PC, a VPS).
+# Step-by-step guide: HOSTING.md. Quick version:
+#
+#   1. ./scripts/hosted-setup.sh      (writes .env with generated passwords)
+#   2. docker compose up -d --build   (.env sets COMPOSE_FILE to this file)
+#
+# How the outside world reaches it is picked with COMPOSE_PROFILES in .env:
+#   tunnel    - Cloudflare Tunnel. Needs a domain on Cloudflare; no router changes.
+#   tailscale - Tailscale Funnel. Free https://<name>.<tailnet>.ts.net address; no domain, no router changes.
+#   caddy     - Caddy with Let's Encrypt. Needs a domain and ports 80/443 forwarded to this machine.
+#
+# Security defaults: MySQL is never published, the web app connects as the
+# limited MYSQL_USER, and the MySQL root password only reaches the one-shot
+# seed/migrate jobs and the backup job, never the web server.
+name: tripwire
+
+x-app-env: &app-env
+  APP_NAME: ${APP_NAME:-Tripwire}
+  CDN_DOMAIN: ${TRIPWIRE_DOMAIN:?Set TRIPWIRE_DOMAIN in .env}
+  EVE_SSO_CLIENT: ${EVE_SSO_CLIENT:?Set EVE_SSO_CLIENT in .env}
+  EVE_SSO_SECRET: ${EVE_SSO_SECRET:?Set EVE_SSO_SECRET in .env}
+  EVE_SSO_REDIRECT: https://${TRIPWIRE_DOMAIN}/index.php?mode=sso
+  ENABLE_SEARCH_SCOPE: ${ENABLE_SEARCH_SCOPE:-true}
+  USER_AGENT: ${USER_AGENT:?Set USER_AGENT in .env}
+  MYSQL_USER: ${MYSQL_USER:-tripwire}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+
+# The app reads its settings from the environment through these templates, so
+# there is nothing to copy or edit by hand. A config.php / db.inc.php left in
+# the repo from another setup is hidden, not used.
+x-app-volumes: &app-volumes
+  - ./:/opt/app
+  - ./.docker/local/config.local.php:/opt/app/config.php:ro
+  - ./.docker/local/db.inc.local.php:/opt/app/db.inc.php:ro
+  # Kept in a volume so the container user can write to it on Linux hosts,
+  # where the cloned folder belongs to your login, not to the web server.
+  - app-cache:/opt/app/cache
+
+services:
+  nginx:
+    build: .docker/nginx
+    volumes:
+      - ./public:/opt/app/public:ro
+      # Log and rate-limit the visitor's address, not the tunnel's or proxy's.
+      - ./.docker/hosted/nginx-real-ip.conf:/etc/nginx/conf.d/00-real-ip.conf:ro
+    # Only this machine can reach it directly (handy for a quick check with
+    # curl). Everyone else comes in over HTTPS through the tunnel or Caddy.
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8080}:80"
+    depends_on:
+      - php-fpm
+    restart: unless-stopped
+
+  php-fpm:
+    build: .docker/php-fpm
+    environment: *app-env
+    volumes: *app-volumes
+    working_dir: /opt/app
+    command: ["sh", "-c", "chown www-data:www-data cache && exec php-fpm"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Scheduled jobs from crontab-tw.txt: account_update every 3 minutes,
+  # system_activity every hour, the system_activity prune once a day.
+  cron:
+    build: .docker/php-fpm
+    environment: *app-env
+    volumes: *app-volumes
+    working_dir: /opt/app
+    user: www-data
+    command:
+      - sh
+      - -c
+      - |
+        until [ -w cache ]; do sleep 2; done
+        last_hour=""
+        last_day=""
+        while true; do
+          php account_update.cron.php || echo "account_update failed"
+          hour=$$(date -u +%Y%m%d%H)
+          day=$$(date -u +%Y%m%d)
+          if [ "$$hour" != "$$last_hour" ]; then
+            php system_activity.cron.php || echo "system_activity failed"
+            last_hour=$$hour
+          fi
+          if [ "$$day" != "$$last_day" ]; then
+            php system_activity_prune.cron.php || echo "system_activity_prune failed"
+            last_day=$$day
+          fi
+          sleep 180
+        done
+    depends_on:
+      - php-fpm
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0.40
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: tripwire_database
+      MYSQL_USER: ${MYSQL_USER:-tripwire}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    # No ports: only the containers in this stack can reach the database.
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    restart: unless-stopped
+
+  # Loads .docker/mysql/tripwire.sql into an empty database, then exits.
+  db-seed:
+    build: .docker/mysql
+    entrypoint: ["bash", "-c", "tr -d '\\r' < /seed/seed.sh > /tmp/seed.sh && exec bash /tmp/seed.sh"]
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_ROOT_USER: root
+      DB_ROOT_PASS: ${MYSQL_ROOT_PASSWORD}
+      TRIPWIRE_DB: tripwire_database
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # Applies Tripwire's database updates (db-update.php) as MySQL root on every
+  # start, then exits. Some updates alter scheduled events, which needs root.
+  # Because this runs first, the web server never needs the root password.
+  migrate:
+    build: .docker/php-fpm
+    environment:
+      <<: *app-env
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes: *app-volumes
+    working_dir: /opt/app
+    command: ["sh", "-c", "php .docker/hosted/migrate.php && chown -R www-data:www-data cache"]
+    depends_on:
+      db-seed:
+        condition: service_completed_successfully
+
+  # Nightly compressed database dump into ./backups, keeping BACKUP_KEEP_DAYS days.
+  backup:
+    image: mysql:8.0.40
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+    entrypoint:
+      - bash
+      - -c
+      - |
+        sleep 60
+        while true; do
+          file=/backups/tripwire-$$(date -u +%Y%m%d-%H%M).sql.gz
+          if mysqldump -h mysql -uroot --single-transaction --routines --events --triggers \
+               --databases tripwire_database | gzip > "$$file.part"; then
+            mv "$$file.part" "$$file"
+            echo "backup: wrote $$file"
+          else
+            rm -f "$$file.part"
+            echo "backup: FAILED"
+          fi
+          find /backups -name 'tripwire-*.sql.gz' -mtime +"$$KEEP_DAYS" -delete
+          sleep 86400
+        done
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # --- Ways in: pick one with COMPOSE_PROFILES in .env ---------------------
+
+  # Cloudflare Tunnel. In the Cloudflare dashboard point the tunnel's public
+  # hostname (TRIPWIRE_DOMAIN) at http://nginx:80.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - nginx
+    profiles: ["tunnel"]
+    restart: unless-stopped
+
+  # Tailscale Funnel: public HTTPS at https://<TS_HOSTNAME>.<your-tailnet>.ts.net
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-tripwire}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./.docker/hosted/tailscale:/config:ro
+    depends_on:
+      - nginx
+    profiles: ["tailscale"]
+    restart: unless-stopped
+
+  # Caddy: gets and renews a Let's Encrypt certificate for TRIPWIRE_DOMAIN.
+  # Needs ports 80 and 443 forwarded from your router to this machine.
+  caddy:
+    image: caddy:2
+    command: ["caddy", "reverse-proxy", "--from", "${TRIPWIRE_DOMAIN}", "--to", "nginx:80"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - nginx
+    profiles: ["caddy"]
+    restart: unless-stopped
+
+  # Optional database UI, reachable from this machine only:
+  #   docker compose --profile tools up -d adminer   then http://localhost:8081
+  adminer:
+    image: adminer
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8081}:8080"
+    profiles: ["tools"]
+
+volumes:
+  mysql-data:
+  app-cache:
+  caddy-data:
+  caddy-config:
+  tailscale-state:

@@ -3,6 +3,8 @@
 ### Tripwire - EVE Online wormhole mapping web tool  
 - MIT license
 
+**Hosting a shared Tripwire for your group** (on a NUC, home PC or VPS, with HTTPS, backups and a setup script): see [HOSTING.md](HOSTING.md).
+
 ### Setup guide for Linux  
 
 **Requirements:**  
