@@ -70,6 +70,8 @@ Notes:
 * MySQL 5.7 is used on purpose: the code uses `groups` as an unquoted table name, which is reserved in MySQL 8.
 * The MySQL 5.7 image is amd64 only. On Apple Silicon Docker runs it through emulation, which is slower but works.
 * Windows: line endings are handled for you (`.gitattributes` plus a clean-up step in the images). If MySQL failed on an earlier first start, reset it with `docker compose down -v` and run `docker compose up -d --build` again.
+* Database changes for an existing install live in `.docker/mysql/migrations/`. Apply one with:
+  `docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" tripwire' < .docker/mysql/migrations/<file>.sql`
 * MySQL is published on `127.0.0.1:3306` only, so you can connect with a local client using the `.env` credentials.
 
 ### Contribution guidelines ###
