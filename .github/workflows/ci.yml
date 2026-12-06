@@ -65,3 +65,5 @@ jobs:
         run: php tests/php/killfeed.test.php
       - name: Sovereignty, incursions, wars and pilot history
         run: php tests/php/universe.test.php
+      - name: EVE Who corp members, joins and departures
+        run: php tests/php/evewho.test.php
