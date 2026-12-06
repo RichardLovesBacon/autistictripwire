@@ -85,7 +85,7 @@ Each tracked character shares with the mask its user has open (the `structure_so
 To turn it on:
 
 1. Add `esi-corporations.read_structures.v1` and `esi-characters.read_notifications.v1` to your EVE application at https://developers.eveonline.com/applications.
-2. Set `ENABLE_STRUCTURE_SCOPES` to true: `ENABLE_STRUCTURE_SCOPES=true` in `.env` for Docker, or `define('ENABLE_STRUCTURE_SCOPES', true);` in `config.php`. A `config.php` created by an earlier Docker start doesn't have the line: add it, or delete `config.php` so the next start recreates it from `.env`.
+2. Set `ENABLE_STRUCTURE_SCOPES` to true: `ENABLE_STRUCTURE_SCOPES=true` in `.env` for Docker, or `define('ENABLE_STRUCTURE_SCOPES', true);` in `config.php`. A `config.php` created by an earlier Docker start doesn't have the line: add it by hand, or delete `config.php` and run `docker compose -f docker-compose.local.yml restart php-fpm cron` so it is recreated from `.env`. Until that restart every page is a 500, because `config.php` is missing.
 3. Reload Tripwire once (creates the tables), then remove and re-add the characters you want read, so their tokens carry the new scopes.
 
 ### Setup guide for Docker  
