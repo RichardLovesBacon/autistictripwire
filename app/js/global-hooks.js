@@ -808,6 +808,14 @@ function formatSignatureID(signatureID) {
 		(signatureID.length >= 3 ? signatureID.substring(0, 3).toUpperCase() : '') + "-" + (signatureID.length == 6 ? signatureID.substring(3, 6) : "###");
 }
 
+// Order signature IDs A-Z (as shown, e.g. ABC-123); missing or unknown IDs go last
+function compareSignatureIDs(a, b) {
+	const keyA = a ? String(a).toUpperCase() : null, keyB = b ? String(b).toUpperCase() : null;
+	const unknownA = !keyA || keyA[0] === '?', unknownB = !keyB || keyB[0] === '?';
+	if (unknownA || unknownB) { return unknownA === unknownB ? 0 : (unknownA ? 1 : -1); }
+	return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
+}
+
 // Used to generate eve-survival guide link
 function linkSig(sigName) {
 	var wormholeSignatures = [
@@ -912,8 +920,23 @@ $.tablesorter.addParser({
 $("#sigTable").tablesorter({
 	sortReset: true,
 	duplicateSpan: false,
+	// Sort by signature ID (ABC-123) unless the user has picked another column
+	sortList: [[0, 0]],
 	widgets: ['saveSort'],
 });
+
+// Re-sort the signatures table after rows are added, edited or removed.
+// Keeps whatever column the user sorted by; if the table is unsorted (none saved,
+// or the user clicked a header back to unsorted), falls back to signature ID A-Z,
+// so pasted batches and single sigs always land in order.
+function resortSigTable() {
+	var table = document.getElementById("sigTable");
+	if (!table || !table.config) return;
+	if (!table.config.sortList || table.config.sortList.length === 0) {
+		table.config.sortList = [[0, 0]];
+	}
+	$(table).trigger("update", [true]);
+}
 
 // Highlight signaturesWidget tr on click
 $("#sigTable tbody").on("click", "tr", function(e) {

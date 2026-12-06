@@ -90,7 +90,7 @@ tripwire.parse = function(server, mode) {
     } else { return; }	// unknown type of parse request so do nothing
 
     if (updateSignatureTable) {
-        $("#sigTable").trigger("update");
+        resortSigTable();
     }
     tripwire.signatures.list = data.signatures;
 	tripwire.signatures.currentSystem = newSigsInSystem;
