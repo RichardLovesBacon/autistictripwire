@@ -12,9 +12,13 @@ describe('Wormhole rolling', () => {
 		assert.strictEqual(r.jumpMass(100 * kt, true, false), 150 * kt);
 		assert.strictEqual(r.jumpMass(100 * kt, true, true), 300 * kt);
 		assert.strictEqual(r.jumpMass(1200 * kt, true, false), 1700 * kt);	// capital: 500MN
-		assert.deepStrictEqual(r.parseFlags('Megathron|hp'), { prop: true, higgs: true });
-		assert.deepStrictEqual(r.parseFlags('p'), { prop: true, higgs: false });
-		assert.deepStrictEqual(r.parseFlags(''), { prop: false, higgs: false });
+		assert.strictEqual(r.jumpMass(100 * kt, true, false, 5 * kt), 105 * kt);	// fitted 10MN AB read from ESI
+		assert.strictEqual(r.jumpMass(100 * kt, false, true, 5 * kt), 200 * kt);
+		assert.deepStrictEqual(r.parseFlags('Megathron|hp'), { prop: true, higgs: true, propMass: null });
+		assert.deepStrictEqual(r.parseFlags('p'), { prop: true, higgs: false, propMass: null });
+		assert.deepStrictEqual(r.parseFlags('hp50000'), { prop: true, higgs: true, propMass: 50 * kt });
+		assert.deepStrictEqual(r.parseFlags('Megathron|p500'), { prop: true, higgs: false, propMass: 0.5 * kt });
+		assert.deepStrictEqual(r.parseFlags(''), { prop: false, higgs: false, propMass: null });
 	});
 
 	it('sums recorded jumps per wormhole', () => {
@@ -22,6 +26,7 @@ describe('Wormhole rolling', () => {
 		const s = r.summarise([[7, 641, ''], [7, 641, 'p'], [7, 999, ''], [8, 641, 'hp']], masses);
 		assert.deepStrictEqual(s[7], { used: 250 * kt, jumps: 3, unknown: 1 });
 		assert.strictEqual(s[8].used, 300 * kt);
+		assert.strictEqual(r.summarise([[9, 641, 'p5000']], masses)[9].used, 105 * kt);
 	});
 
 	it('estimates remaining mass from the records and the stage', () => {
@@ -111,5 +116,14 @@ describe('Wormhole rolling', () => {
 		assert.strictEqual(p.warnings.length, 1);
 		assert.ok(p.stuck);
 		assert.strictEqual(p.waves.length, 0);
+	});
+
+	it('only plans hot jumps for ships with a prop mod, using its mass', () => {
+		const ships = [{ id: 1, name: 'A', ship: 'Megathron', mass: 100 * kt, side: 'home', canHot: false },
+			{ id: 2, name: 'B', ship: 'Megathron', mass: 100 * kt, side: 'home', propMass: 5 * kt }];
+		const p = r.plan({ min: 1800 * kt, max: 2200 * kt, jumpLimit: 375 * kt, ships });
+		const steps = [].concat(...p.waves.map(w => w.steps));
+		assert.ok(steps.every(s => s.id !== 1 || !s.hot), 'A has no prop mod');
+		assert.ok(steps.filter(s => s.id === 2 && s.hot).every(s => s.mass === 105 * kt));
 	});
 });

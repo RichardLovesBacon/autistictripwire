@@ -20,17 +20,23 @@ tripwire.rolling = (function() {
 
 	function esc(s) { return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function(c) { return "&#" + c.charCodeAt(0) + ";"; }); }
 
-	/** Mass of one jump: a prop mod adds 50kt (500kt on capitals), a Higgs Anchor doubles the lot */
-	function jumpMass(shipMass, prop, higgs) {
-		var m = shipMass + (prop ? (shipMass > CAPITAL ? PROP_CAP : PROP_SUBCAP) : 0);
+	/**
+	 * Mass of one jump: a prop mod adds its mass (propMass, from the fit read
+	 * from ESI, else 50kt for a 100MN or 500kt for a capital's), a Higgs
+	 * Anchor doubles the lot
+	 */
+	function jumpMass(shipMass, prop, higgs, propMass) {
+		var add = propMass > 0 ? propMass : (shipMass > CAPITAL ? PROP_CAP : PROP_SUBCAP);
+		var m = shipMass + (prop ? add : 0);
 		return higgs ? m * 2 : m;
 	}
 
-	/** The flags part of a logged ship type ("Megathron|hp" or just "hp") */
+	/** The flags part of a logged ship type ("Megathron|hp50000" or just "hp"): p is followed by the prop mod's mass in tonnes when known */
 	function parseFlags(text) {
 		text = String(text || "");
 		var f = text.indexOf("|") >= 0 ? text.split("|", 2)[1] : text;
-		return { prop: f.indexOf("p") >= 0, higgs: f.indexOf("h") >= 0 };
+		var pm = /p(\d+)/.exec(f);
+		return { prop: f.indexOf("p") >= 0, higgs: f.indexOf("h") >= 0, propMass: pm ? parseInt(pm[1], 10) * 1000 : null };
 	}
 
 	/** Sum recorded jumps per wormhole. rows: [wormholeID, shipTypeID, flags]; masses: appData.mass */
@@ -42,7 +48,7 @@ tripwire.rolling = (function() {
 			s.jumps++;
 			if (!ship) { s.unknown++; return; }
 			var f = parseFlags(r[2]);
-			s.used += jumpMass(parseFloat(ship.mass), f.prop, f.higgs);
+			s.used += jumpMass(parseFloat(ship.mass), f.prop, f.higgs, f.propMass);
 		});
 		return out;
 	}
@@ -101,9 +107,9 @@ tripwire.rolling = (function() {
 		var fits = function(m) { return m <= limit; };
 		var modes = function(s) {
 			var out = [];
-			var c = jumpMass(s.mass, false, s.higgs), h = jumpMass(s.mass, true, s.higgs);
+			var c = jumpMass(s.mass, false, s.higgs), h = jumpMass(s.mass, true, s.higgs, s.propMass);
 			if (fits(c)) { out.push({ hot: false, mass: c }); }
-			if (allowHot && fits(h)) { out.push({ hot: true, mass: h }); }
+			if (allowHot && s.canHot !== false && fits(h)) { out.push({ hot: true, mass: h }); }
 			return out;
 		};
 		var ships = (opts.ships || []).filter(function(s) { return s.mass > 0; });
@@ -143,7 +149,7 @@ tripwire.rolling = (function() {
 		}
 
 		var home = ships.filter(function(s) { return s.side === "home" || s.side === "far"; })
-			.sort(function(a, b) { return b.mass * (b.higgs ? 2 : 1) - a.mass * (a.higgs ? 2 : 1); })
+			.sort(function(a, b) { return jumpMass(b.mass, false, b.higgs) - jumpMass(a.mass, false, a.higgs); })
 			.slice(0, MAX_SHIPS_PER_WAVE);
 		if (!home.length) { res.stuck = "No pilots at the hole to roll it."; return res; }
 
@@ -231,6 +237,59 @@ tripwire.rolling = (function() {
 			.always(function() { timer = setTimeout(fetchSummary, POLL_MS); });
 	}
 
+	// --- Fitted prop mod and Higgs, from ESI assets (fit_api.php, fit.inc.php) ---
+
+	var FIT_POLL_MS = 5 * 60 * 1000;
+	var fits = {};          // characterID -> {status, shipID, prop: {name, mass}, higgs, readAt, message}
+	var fitScope = null;    // false once the server says the assets scope is off
+	var fitTimer = null, fitSoon = null;
+
+	/** The fit read for a character's current ship, or null */
+	function fitFor(characterID) {
+		var f = fits[characterID], ch = tripwire.esi && tripwire.esi.characters && tripwire.esi.characters[characterID];
+		return f && f.status === "ok" && ch && String(ch.shipID) === String(f.shipID) ? f : null;
+	}
+
+	/** The fit status line for a character: {text, tip}, or null */
+	function fitNote(characterID) {
+		var f = fits[characterID], ok = fitFor(characterID);
+		if (ok) {
+			var time = ok.readAt ? new Date(ok.readAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "?";
+			return { text: (ok.prop ? ok.prop.name : "No prop mod") + (ok.higgs ? " + Higgs" : "") + " (" + time + ")",
+				tip: "Fit read from ESI assets at " + time + ". ESI can be up to an hour behind a refit." };
+		}
+		if (!f) { return null; }
+		if (f.status === "no_scope") { return { text: "Re-add for fit detection", tip: f.message }; }
+		if (f.status === "not_found") { return { text: "Fit not in ESI yet", tip: f.message }; }
+		if (f.status === "error") { return { text: "Fit not read", tip: f.message }; }
+		return null;
+	}
+
+	function fetchFits() {
+		clearTimeout(fitTimer); clearTimeout(fitSoon);
+		if (fitScope === false) { return; }
+		var ships = {}, chars = tripwire.esi && tripwire.esi.characters || {};
+		Object.keys(chars).forEach(function(id) { if (chars[id].shipID) { ships[id] = String(chars[id].shipID); } });
+		if (!Object.keys(ships).length) { fitTimer = setTimeout(fetchFits, FIT_POLL_MS); return; }
+		$.ajax({ url: "fit_api.php", type: "POST", data: JSON.stringify({ ships: ships }), contentType: "application/json", dataType: "JSON" })
+			.done(function(d) {
+				if (!d) { return; }
+				fitScope = !!d.scopeEnabled;
+				if (!fitScope) { return; }
+				fits = d.characters || {};
+				Object.keys(chars).forEach(function(id) { tracking.applyFit(id, fitFor(id), fitNote(id)); });
+				refreshDialog();
+			})
+			.always(function() { if (fitScope !== false) { fitTimer = setTimeout(fetchFits, FIT_POLL_MS); } });
+	}
+
+	/** A character changed ship: read fits again shortly */
+	function shipChanged() {
+		if (fitScope === false) { return; }
+		clearTimeout(fitSoon);
+		fitSoon = setTimeout(fetchFits, 5000);
+	}
+
 	// --- Chain map badges ---
 
 	function renderMap() {
@@ -263,9 +322,10 @@ tripwire.rolling = (function() {
 		Object.keys(chars).forEach(function(id) {
 			var ch = chars[id], ship = appData.mass[ch.shipTypeID];
 			var side = ch.systemID == dialogState.home ? "home" : (ch.systemID == c.a || ch.systemID == c.b) ? "far" : "away";
-			var mo = tracking.massOptions(id);
+			var mo = tracking.massOptions(id), fit = fitFor(id);
 			out.push({ id: id, name: ch.characterName, ship: ship ? ship.typeName : (ch.shipTypeName || "?"),
 				mass: ship ? parseFloat(ship.mass) : 0, higgs: mo.higgs, prop: mo.prop, side: side,
+				propMass: fit && fit.prop ? fit.prop.mass : null, canHot: fit ? !!fit.prop : true, fit: fitNote(id),
 				docked: !!ch.stationID, included: !dialogState.excluded[id] });
 		});
 		return out;
@@ -318,8 +378,10 @@ tripwire.rolling = (function() {
 			var where = p.side === "home" ? "Home side" : p.side === "far" ? "Far side (" + esc(sysName(far)) + ")" : "Not at the hole";
 			html += "<tr class='rolling-" + p.side + "'><td><input type='checkbox' class='rolling-include' data-id='" + esc(p.id) + "'" +
 				(p.included && p.side !== "away" ? " checked" : "") + (p.side === "away" ? " disabled" : "") + "></td><td>" + esc(p.name) + "</td><td>" + esc(p.ship) +
-				(p.higgs ? " <i data-icon='anchor' class='active' data-tooltip='Higgs Anchor'></i>" : "") + "</td><td>" +
-				(p.mass ? kt(jumpMass(p.mass, false, p.higgs)) + " / " + kt(jumpMass(p.mass, true, p.higgs)) : "?") + "</td><td>" + where + (p.docked ? " (docked)" : "") + "</td></tr>";
+				(p.higgs ? " <i data-icon='anchor' class='active' data-tooltip='Higgs Anchor'></i>" : "") +
+				(p.fit ? "<br><span class='rolling-fit' data-tooltip='" + esc(p.fit.tip) + "'>" + esc(p.fit.text) + "</span>" : "") + "</td><td>" +
+				(p.mass ? kt(jumpMass(p.mass, false, p.higgs)) + " / " + (p.canHot ? kt(jumpMass(p.mass, true, p.higgs, p.propMass)) : "no prop") : "?") +
+				"</td><td>" + where + (p.docked ? " (docked)" : "") + "</td></tr>";
 		});
 		html += "</tbody></table>";
 
@@ -372,13 +434,13 @@ tripwire.rolling = (function() {
 				c.wormhole.mass = stage; refreshDialog(); renderMap();
 			});
 		});
-		$(function() { setTimeout(fetchSummary, 3000); });
+		$(function() { setTimeout(fetchSummary, 3000); setTimeout(fetchFits, 6000); });
 	}
 
 	return {
 		jumpMass: jumpMass, parseFlags: parseFlags, summarise: summarise, estimate: estimate,
 		impliedStage: impliedStage, plan: plan,
 		renderMap: renderMap, renderPlanner: renderPlanner, refreshDialog: refreshDialog,
-		refresh: fetchSummary
+		refresh: fetchSummary, fitFor: fitFor, fitNote: fitNote, fetchFits: fetchFits, shipChanged: shipChanged
 	};
 })();

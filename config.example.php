@@ -49,6 +49,13 @@ define('ENABLE_STRUCTURE_SCOPES', false);
 // removed and added again.
 define('ENABLE_FLEET_SCOPES', false);
 
+// Fit detection for wormhole rolling. Adds esi-assets.read_assets.v1 to the
+// scopes asked for when a character is added for tracking, so Tripwire can see
+// whether the current ship has a prop mod or a Higgs Anchor fitted. Add the
+// scope to your EVE application first, or SSO refuses the login. Characters
+// added before this was turned on must be removed and added again.
+define('ENABLE_ASSET_SCOPE', false);
+
 // Optional third-party integrations. These are disabled by default so a new
 // installation does not contact Google Analytics or PayPal merely because the
 // corresponding include files are present.

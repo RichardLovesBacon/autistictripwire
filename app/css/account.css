@@ -143,3 +143,6 @@
 #tracking .ship-row .mass-mods { float: right; margin-left: 4px; }
 #tracking .ship-row .mass-mods i { opacity: .35; margin-left: 2px; }
 #tracking .ship-row .mass-mods i.active { opacity: 1; }
+#tracking .fit { font-size: .85em; opacity: .75; }
+#tracking .fit:empty { display: none; }
+#tracking .ship-row .mass-mods i.no-prop { text-decoration: line-through; }

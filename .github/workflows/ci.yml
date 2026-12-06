@@ -57,6 +57,8 @@ jobs:
         run: php tests/php/intel.test.php
       - name: Price check parsing and pricing
         run: php tests/php/appraisal.test.php
+      - name: Fitted prop mod and Higgs from ESI assets
+        run: php tests/php/fit.test.php
       - name: Structure notifications and timers
         run: php tests/php/structures.test.php
       - name: Route danger and cargo

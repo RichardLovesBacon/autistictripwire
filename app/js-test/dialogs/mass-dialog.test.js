@@ -3,6 +3,8 @@ const { include, loadJSON, fake$ } = require('../helpers/helpers');
 include('public/js/combine');
 include('app/js/tripwire/genericSystemTypes');
 fake$('dialog', arg => {});
+tripwire = global.tripwire || {};
+include('app/js/rolling');
 include('app/js/dialogs/mass-dialog');
 
 const sampleData = loadJSON('app/js-test/testdata/mass-sample');
