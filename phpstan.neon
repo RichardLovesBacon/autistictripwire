@@ -16,7 +16,7 @@ parameters:
             - e2e/*
             - test-results/*
             - playwright-report/*
-    # config.php and db.inc.php are gitignored per install; the example config
+    # config.php is gitignored per install (CI copies the example in); the example
     # defines the same constants, so PHPStan can resolve them.
     bootstrapFiles:
         - config.example.php

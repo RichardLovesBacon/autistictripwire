@@ -15,11 +15,17 @@ jobs:
   phpstan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
           tools: phpstan:2
           coverage: none
+      # config.php and db.inc.php are per-install and gitignored; the example
+      # versions stand in so the require/include paths resolve.
+      - name: Use example config
+        run: |
+          cp config.example.php config.php
+          cp db.inc.example.php db.inc.php
       - name: Analyse
         run: phpstan analyse --no-progress --error-format=github --memory-limit=1G
