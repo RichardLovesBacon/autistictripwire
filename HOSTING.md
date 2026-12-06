@@ -116,10 +116,13 @@ it doesn't drop off in six months.
    esi-search.search_structures.v1
    esi-corporations.read_structures.v1
    esi-characters.read_notifications.v1
+   esi-fleets.read_fleet.v1
+   esi-fleets.write_fleet.v1
    ```
 
-   The last two feed the Structures panel (see
-   [Structure timers](#structure-timers)).
+   The two structure scopes feed the Structures panel (see
+   [Structure timers](#structure-timers)), and the two fleet scopes the Fleet
+   panel (see [Fleet management](#fleet-management)).
 
 4. Keep the page open. You need its **Client ID** and **Secret Key** next.
 
@@ -225,6 +228,25 @@ and services to everyone on the mask (details in the
 The `cron` container runs `structures.cron.php` every 3 minutes. Check it
 with `docker compose -f docker-compose.hosted.yml logs cron | grep -i structures`.
 The panel's footer says which characters are being read, and why any are not.
+
+## Fleet management
+
+The Fleet panel shows the fleet a tracked boss character is running to
+everyone on the mask, marks fleet members on the chain map, and builds fleets
+from shared templates (details in the [README](README.md#fleet-management)).
+On a hosted Tripwire:
+
+1. The EVE application needs `esi-fleets.read_fleet.v1` and
+   `esi-fleets.write_fleet.v1` (step 4).
+2. `.env` needs `ENABLE_FLEET_SCOPES=true`. The setup script writes it for new
+   installs. On an older install, add the line, then run
+   `docker compose -f docker-compose.hosted.yml up -d` so the containers pick
+   it up.
+3. Each member who bosses fleets removes their character under Characters,
+   then adds it again, approving the new scopes.
+
+There is no cron job: the boss's own Tripwire tab reads the fleet while it is
+open.
 
 ## Live kill feed
 

@@ -37,6 +37,8 @@
   esi-search.search_structures.v1
   esi-corporations.read_structures.v1 (optional, structure timers)
   esi-characters.read_notifications.v1 (optional, structure timers)
+  esi-fleets.read_fleet.v1 (optional, fleet panel)
+  esi-fleets.write_fleet.v1 (optional, fleet panel)
 - Settings go in the `config.php` file
 - Modify your web server to serve Tripwire from the `tripwire/public` folder so the files like `config.php` and `db.inc.php` are not accessible via URL
 - Set up the scheduled jobs. `crontab-tw.txt` has all of them with comments (written for Docker; drop the `docker exec -t php-fpm` part on bare metal):
@@ -154,6 +156,23 @@ To turn it on:
 2. Set `ENABLE_STRUCTURE_SCOPES` to true: `ENABLE_STRUCTURE_SCOPES=true` in `.env` for Docker, or `define('ENABLE_STRUCTURE_SCOPES', true);` in `config.php`. A `config.php` created by an earlier Docker start doesn't have the line: add it by hand, or delete `config.php` and run `docker compose -f docker-compose.local.yml restart php-fpm cron` so it is recreated from `.env`. Until that restart every page is a 500, because `config.php` is missing.
 3. Reload Tripwire once (creates the tables), then remove and re-add the characters you want read, so their tokens carry the new scopes.
 
+### Fleet management
+
+The **Fleet** panel shows the fleet your boss's character is running, puts it on the chain map, and builds fleets from templates.
+
+ESI shows a fleet only to its **boss**, so everything here works through a tracked character that is fleet boss in game. Other pilots in the fleet see nothing from their own characters ("In a fleet, not the boss"), but everyone on the mask sees the boss's view.
+
+- **Roster**: every member's ship and system, grouped by wing and squad with commanders marked, and an anchor for docked pilots. Click a system to view it. The boss's character reads the fleet about every 15 seconds while Tripwire is open; the roster is shared with everyone on the mask and drops off two minutes after the boss closes Tripwire or leaves the fleet.
+- **On the chain map**: a blue ⚑ badge on each system with fleet members in it, with the count. Hover for who is there and in what.
+- **Templates**: saved per mask, so anyone on the mask can use and edit them. A template has wings and squads with names (EVE allows 10 characters), and pilots in the fleet commander, wing commander, squad commander and member slots. **new** starts one, **save as template** on a running fleet copies its layout and who sits where, **copy** makes a variant (one per doctrine, say). In the editor, drag pilots between slots (dropping onto a filled commander slot swaps the two), drag in tracked characters and fleet members from the list at the bottom, or type any character name into a squad's box and press Enter.
+- **Build fleet**: one click, with your boss character in a fleet you've formed in game. Template wing 1 becomes the fleet's first wing, wing 2 its second, and so on: missing wings and squads are created, and existing ones renamed to match. Wings and squads the template doesn't have are left alone. Then every pilot in the template is invited straight into their slot, or moved there if already in the fleet. Pilots still have to accept the invitation in game, and EVE only lets you invite characters that are online. The panel lists every step and anything that failed (unknown name, offline pilot, slot taken), and building again only does what is still missing. If you have more than one boss character, pick which one builds.
+
+To turn it on:
+
+1. Add `esi-fleets.read_fleet.v1` and `esi-fleets.write_fleet.v1` to your EVE application at https://developers.eveonline.com/applications.
+2. Set `ENABLE_FLEET_SCOPES` to true: `ENABLE_FLEET_SCOPES=true` in `.env` for Docker, or `define('ENABLE_FLEET_SCOPES', true);` in `config.php`. As with the structure scopes, a `config.php` created by an earlier Docker start doesn't have the line: add it by hand, or delete `config.php` and restart `php-fpm` and `cron` so it is recreated from `.env`.
+3. Reload Tripwire once (creates the `fleet_snapshots` and `fleet_templates` tables), then remove and re-add the characters you boss fleets with, so their tokens carry the new scopes. A character with only the read scope shows the roster but can't build.
+
 ### Route planner
 
 The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger:
@@ -195,6 +214,8 @@ Lowsec and nullsec systems carry a small danger of their own even with no recent
     - esi-location.read_online.v1
     - esi-characters.read_titles.v1
     - esi-search.search_structures.v1
+    - esi-fleets.read_fleet.v1 (optional, fleet panel)
+    - esi-fleets.write_fleet.v1 (optional, fleet panel)
 ```
  
 ### QUICK SETUP

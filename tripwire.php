@@ -452,6 +452,20 @@ $system = $_REQUEST['system'] ?? '';
 					</div>
 				</div>
 			</li>
+			<li id="fleetWidget" class="gridWidget" data-row="29" data-col="13" data-sizex="9" data-sizey="8" data-min-sizex="6" data-min-sizey="4" style="width: 490px; height: 470px;">
+				<div class="controls">
+					<div style="float: right;">
+						<a href="#" class="fleet-reload tp-popout" data-tooltip="Read the fleet again">&#8635;</a>
+					</div>
+				</div>
+				<div class="content">
+					<div class="tp-tool fleet-body">
+						<div class="fleet-live"><p class="tp-status">Your fleet, read by the fleet boss's character, and fleet templates appear here.</p></div>
+						<div class="fleet-templates"></div>
+						<div class="fleet-editor-box"></div>
+					</div>
+				</div>
+			</li>
 		</ul>
 	</div>
 
