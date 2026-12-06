@@ -23,6 +23,10 @@
    ========================================================================= */
 
 :root {
+  /* page backdrop behind the panels (tripwire.css #wrapper) */
+  --page-bg:       #0b0f14;
+  --page-bg-image: radial-gradient(ellipse 120% 80% at 50% 0%, #17202b 0%, #0e141b 45%, #080b0f 100%);
+
   /* neutral ramp -- n-000 darkest .. n-999 lightest */
   --glow-60:      rgba(255, 255, 255, .6);
   --n-000:        #000000;
@@ -150,6 +154,8 @@
 
 /* Front office. Only tokens that must change are redefined. */
 :root[data-theme="light"] {
+  --page-bg:           #dfe4ea;
+  --page-bg-image:     radial-gradient(ellipse 120% 80% at 50% 0%, #eef1f5 0%, #e1e6ec 50%, #d3d9e0 100%);
   --chart-1:           #2e5cb9;
   --chart-2:           #b62f0e;
   --chart-3:           #8c5400;
