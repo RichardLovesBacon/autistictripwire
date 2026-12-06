@@ -333,7 +333,7 @@ if (isset($_REQUEST['mode']) && $_REQUEST['mode'] == 'init') {
 		$stmt->execute();
 		$results = $stmt->fetchObject();
 
-		if ($signatureCount != $results->total || strtotime($signatureTime) < strtotime($results->time)) {
+		if ($signatureCount != $results->total || strtotime((string) $signatureTime) < strtotime((string) $results->time)) {
 			$refresh['sigUpdate'] = true;
 		}
 	}
@@ -368,7 +368,7 @@ if (isset($_REQUEST['mode']) && $_REQUEST['mode'] == 'init') {
 	$stmt->bindValue(':maskID', $maskID);
 	$stmt->execute();
 	$row = $stmt->fetch(PDO::FETCH_OBJ);
-	if ((int)$commentCount != (int)$row->count || strtotime($commentTime) < strtotime($row->modified)) {
+	if ((int)$commentCount != (int)$row->count || strtotime((string) $commentTime) < strtotime((string) $row->modified)) {
 		$output['comments'] = array();
 		// Get Comments
 		$query = 'SELECT id, comment, created AS createdDate, createdByName, modified AS modifiedDate, modifiedByName, systemID FROM comments WHERE (systemID = :systemID OR systemID = 0) AND maskID = :maskID ORDER BY systemID ASC, modified ASC';
