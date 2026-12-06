@@ -374,10 +374,25 @@ function tp_intel_clean_pin($pilots) {
 				'sample' => array('kills' => $int(isset($pr['sample']['kills']) ? $pr['sample']['kills'] : 0), 'losses' => $int(isset($pr['sample']['losses']) ? $pr['sample']['losses'] : 0)),
 			);
 		}
+		$war = null;
+		if (isset($p['war']) && is_array($p['war']) && $int(isset($p['war']['id']) ? $p['war']['id'] : 0) > 0) {
+			$war = array('id' => $int($p['war']['id']), 'live' => !empty($p['war']['live']));
+		}
+		$history = null;
+		if (isset($p['history']) && is_array($p['history'])) {
+			$h = $p['history'];
+			$opt = function($k) use ($h, $int) { return isset($h[$k]) && is_numeric($h[$k]) ? $int($h[$k]) : null; };
+			$prev = array();
+			foreach (isset($h['previous']) && is_array($h['previous']) ? array_slice($h['previous'], 0, 3) : array() as $c) if ($r = $ref($c)) $prev[] = $r;
+			$history = array(
+				'born' => isset($h['born']) && is_string($h['born']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $h['born']) ? $h['born'] : null,
+				'ageDays' => $opt('ageDays'), 'corpDays' => $opt('corpDays'), 'corps' => (int) $opt('corps'), 'previous' => $prev,
+			);
+		}
 		$out[] = array(
 			'id' => $int($p['id']), 'name' => $str(isset($p['name']) ? $p['name'] : '', 37),
 			'ships' => $ships, 'corporation' => $ref(isset($p['corporation']) ? $p['corporation'] : null), 'alliance' => $ref(isset($p['alliance']) ? $p['alliance'] : null),
-			'stats' => $stats, 'profile' => $profile,
+			'stats' => $stats, 'profile' => $profile, 'war' => $war, 'history' => $history,
 		);
 	}
 	return $out;

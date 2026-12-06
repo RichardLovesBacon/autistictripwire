@@ -19,6 +19,11 @@
 # degrade, it stays empty.
 0 * * * * docker exec -t php-fpm php /opt/app/system_activity.cron.php >> /tmp/tw-activity.log 2>&1
 
+# Wars still running, for Intel's war-target flag (wars.cron.php). Hourly,
+# offset from the activity job. The first run reads a few thousand war
+# details from ESI; later runs mostly hit the cache.
+23 * * * * docker exec -t php-fpm php /opt/app/wars.cron.php >> /tmp/tw-wars.log 2>&1
+
 # ESI account and character tracking refresh.
 */3 * * * * docker exec -t php-fpm php /opt/app/account_update.cron.php >> /tmp/tw-account.log 2>&1
 

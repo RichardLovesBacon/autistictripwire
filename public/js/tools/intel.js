@@ -41,7 +41,7 @@ window.tpIntel = (function() {
 				p.alliance ? zk("alliance", p.alliance.id, p.alliance.name || "?") : null
 			]);
 			var tr = el("tr", { "data-id": p.id }, [
-				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name), el("div", { className: "tp-tags" })]),
+				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name), el("div", { className: "tp-tags" }), warBadges(p)]),
 				ships, org,
 				el("td", { className: "tp-flywith" }),
 				el("td", { className: "num tp-stat", "data-k": "danger", text: "…" }),
@@ -53,6 +53,33 @@ window.tpIntel = (function() {
 				el("td", { className: "tp-ships tp-top" })
 			]);
 			return tr;
+		}
+
+		// War target (wars.cron.php): the pilot's corp or alliance is at war with yours.
+		function warBadges(p) {
+			var box = el("div", { className: "tp-badges" });
+			if (p.war) {
+				box.appendChild(el("span", { className: "tp-tag tp-tag-" + (p.war.live ? "bad" : "warn"),
+					title: "Their corp or alliance is at war with yours (war " + p.war.id + ")" + (p.war.live ? "" : ": the war hasn't started yet"),
+					text: p.war.live ? "War target" : "War soon" }));
+			}
+			return box;
+		}
+
+		// Age and corp history (ESI): new characters and pilots new to their corp are often alts.
+		function fillHistory(row, h) {
+			row.history = h;
+			if (!h) { return; }
+			var box = row.tr.querySelector(".tp-badges"), bits = [];
+			if (h.ageDays !== null && h.ageDays < 90) { box.appendChild(el("span", { className: "tp-tag tp-tag-warn", title: "Created " + h.born, text: "New char " + h.ageDays + "d" })); }
+			if (h.corpDays !== null && h.corpDays < 14) { box.appendChild(el("span", { className: "tp-tag tp-tag-warn", title: "Joined their current corp " + h.corpDays + " days ago", text: "New in corp " + h.corpDays + "d" })); }
+			if (h.ageDays !== null) { bits.push(h.ageDays >= 365 ? Math.floor(h.ageDays / 365) + "y old" : h.ageDays + "d old"); }
+			if (h.corpDays !== null) { bits.push("in corp " + (h.corpDays >= 365 ? Math.floor(h.corpDays / 365) + "y" : h.corpDays + "d")); }
+			if (h.corps) { bits.push(h.corps + (h.corps === 1 ? " corp" : " corps")); }
+			if (bits.length) {
+				box.appendChild(el("div", { className: "tp-muted tp-history", text: bits.join(" · "),
+					title: h.previous && h.previous.length ? "Before: " + h.previous.map(function(c) { return c.name || c.id; }).join(", ") : "" }));
+			}
 		}
 
 		function fillStats(row, s) {
@@ -139,7 +166,7 @@ window.tpIntel = (function() {
 			var hooks = window.tpIntelHooks;
 			if (!ctx || !hooks || !hooks.result) { return; }
 			hooks.result(ctx, rows.map(function(r) {
-				return { id: r.p.id, name: r.p.name, ships: r.p.ships, corporation: r.p.corporation, alliance: r.p.alliance, stats: r.stats, profile: r.profile || null };
+				return { id: r.p.id, name: r.p.name, ships: r.p.ships, corporation: r.p.corporation, alliance: r.p.alliance, stats: r.stats, profile: r.profile || null, war: r.p.war || null, history: r.history || null };
 			}));
 		}
 
@@ -152,6 +179,7 @@ window.tpIntel = (function() {
 				tbody.appendChild(r.tr);
 				if (p.stats) { fillStats(r, p.stats); }
 				if (p.profile) { fillProfile(r, p.profile); }
+				if (p.history) { fillHistory(r, p.history); }
 				return r;
 			});
 			table.classList.toggle("hidden", !rows.length);
@@ -184,6 +212,7 @@ window.tpIntel = (function() {
 						if (mine !== run) { return; }
 						return T.json("intel_api.php?action=stats&id=" + r.p.id).then(function(d) {
 							fillStats(r, d.stats);
+							fillHistory(r, d.history);
 						}, function(err) {
 							var c = r.tr.querySelector('[data-k="danger"]');
 							c.textContent = "error";
