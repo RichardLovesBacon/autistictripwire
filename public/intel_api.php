@@ -2,6 +2,7 @@
 // JSON backend for intel.php.
 //   POST ?action=resolve  body {"text": "..."}  -> pilots found in the paste
 //   GET  ?action=stats&id=<characterID>         -> zKillboard summary for one pilot
+//   GET  ?action=org&corp=<id>[&alliance=<id>]  -> EVE Who: members, recent joins and departures
 // Stats are asked for one pilot at a time so the page fills in as answers
 // arrive, and so zKillboard sees spaced, cached requests rather than a burst.
 
@@ -16,6 +17,7 @@ require_once('../config.php');
 require_once('../thirdparty.inc.php');
 require_once('../intel.inc.php');
 require_once('../universe.inc.php');
+require_once('../evewho.inc.php');
 
 $action = isset($_GET['action']) ? $_GET['action'] : '';
 
@@ -66,6 +68,18 @@ if ($action === 'stats') {
 	$prevNames = tp_esi_names($history['previous']);
 	$history['previous'] = array_map(function($c) use ($prevNames) { return array('id' => $c, 'name' => isset($prevNames[$c]) ? $prevNames[$c] : ''); }, $history['previous']);
 	tp_json_out(array('id' => $id, 'stats' => tp_intel_summarise_stats($r['json']), 'history' => $history, 'cached' => $r['cached']));
+}
+
+if ($action === 'org') {
+	// EVE Who: corp members, joins and departures in the last 30 days (with
+	// where the leavers went), and the alliance's member count.
+	@set_time_limit(60);
+	$corp = isset($_GET['corp']) ? (int) $_GET['corp'] : 0;
+	$alliance = isset($_GET['alliance']) ? (int) $_GET['alliance'] : 0;
+	if ($corp <= 0) tp_json_out(array('error' => 'Bad corporation ID'), 400);
+	$out = array('corporation' => tp_evewho_corp_summary($corp));
+	if ($alliance > 0) $out['alliance'] = tp_evewho_alliance_summary($alliance);
+	tp_json_out($out);
 }
 
 if ($action === 'deep') {
