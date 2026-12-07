@@ -34,6 +34,12 @@ services:
       - |
         [ -f config.php ] || cp .docker/local/config.local.php config.php
         [ -f db.inc.php ] || cp .docker/local/db.inc.local.php db.inc.php
+        # On Linux the cloned folder belongs to your login, but PHP runs as
+        # www-data and keeps its database-update state and caches in cache/.
+        # (Docker Desktop on Windows/macOS ignores ownership, so this is a no-op there.)
+        mkdir -p cache/sde cache/thirdparty
+        chmod 0777 cache
+        chown -R www-data:www-data cache/sde cache/thirdparty
         exec php-fpm
     depends_on:
       db-seed:
