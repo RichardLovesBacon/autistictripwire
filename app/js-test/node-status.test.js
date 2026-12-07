@@ -18,19 +18,25 @@ describe('Chain map status chip', () => {
 		assert.deepStrictEqual(r.map(x => x.label), ['k', 'i', 'f', 'm']);
 	});
 
-	it('shows the lead item, counts the rest, joins the tooltips and keeps the right-click action', () => {
+	it('shows up to three items as segments and counts the rest, keeping each item\'s actions', () => {
 		const clear = () => 'cleared', open = () => 'zkill';
-		const c = ns.chip(ns.rank([
-			{ source: 'intel', level: 'warn', label: '◉12', tooltip: 'intel', context: clear },
-			{ source: 'kills', level: 'danger', label: '☠3', tooltip: 'kills', click: open },
-			{ source: 'fleet', level: 'info', label: '⚑5', tooltip: 'fleet' },
+		const t = ns.tag(ns.rank([
+			{ source: 'intel', level: 'warn', label: 'i', tooltip: 'intel', context: clear },
+			{ source: 'kills', level: 'danger', label: 'k', tooltip: 'kills', click: open },
+			{ source: 'fleet', level: 'info', label: 'f', tooltip: 'fleet' },
+			{ source: 'mass', level: 'muted', label: 'm', tooltip: 'mass' },
 		]));
-		assert.strictEqual(c.level, 'danger');
-		assert.strictEqual(c.label, '☠3');
-		assert.strictEqual(c.more, 2);
-		assert.strictEqual(c.tooltip, 'kills<hr>intel<hr>fleet');
-		assert.strictEqual(c.click, open);
-		assert.strictEqual(c.context, clear);
+		assert.deepStrictEqual(t.shown.map(x => x.label), ['k', 'i', 'f']);
+		assert.strictEqual(t.shown[0].click, open);
+		assert.strictEqual(t.shown[1].context, clear);
+		assert.strictEqual(t.more, 1);
+		assert.strictEqual(t.moreTooltip, 'mass');
+	});
+
+	it('shows everything when there are three or fewer', () => {
+		const t = ns.tag([{ source: 'kills', level: 'warn', label: 'k' }]);
+		assert.strictEqual(t.shown.length, 1);
+		assert.strictEqual(t.more, 0);
 	});
 
 	it('groups every source by node, keeping wormhole (sigid) items apart from system items', () => {

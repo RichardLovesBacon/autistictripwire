@@ -1,12 +1,12 @@
-// One status chip per chain map system, instead of a pill per feature.
+// One status tag per chain map system, hanging off the node's top-right
+// corner so it never covers the system's class or name.
 //
 // Intel (chain-intel.js), live kills (live-kills.js), fleet members (fleet.js)
 // and recorded wormhole mass (rolling.js) each report what they know about a
-// system with set(source, items). The chip shows the most urgent item (its
-// glyph and count, coloured by its level) and "+n" for the others; the
-// tooltip lists them all. Click does what the most urgent item's badge did
-// (open intel, open zKillboard); right-click runs the first item that has a
-// right-click action (clear intel).
+// system with set(source, items). The tag shows each item as its own small
+// segment (glyph and count, coloured by its level), most urgent first, at
+// most MAX_SHOWN of them and "+n" for the rest. Each segment keeps its own
+// tooltip, click (open intel, open zKillboard) and right-click (clear intel).
 //
 // An item: { nodeid: systemID } or { sigid: wormhole signature id } to find
 // the node, level ('danger' | 'warn' | 'good' | 'info' | 'muted'), label
@@ -16,6 +16,7 @@ tripwire.nodeStatus = (function() {
 	"use strict";
 
 	var RANK = { danger: 4, warn: 3, good: 2, info: 1, muted: 0 };
+	var MAX_SHOWN = 3;
 	// Which feature leads when two items are equally urgent.
 	var SOURCE_ORDER = { kills: 0, intel: 1, mass: 2, fleet: 3 };
 	var sources = {}; // source -> [item]
@@ -43,20 +44,17 @@ tripwire.nodeStatus = (function() {
 		return out;
 	}
 
-	/** What the chip shows for a node's ranked items. */
-	function chip(items) {
-		var lead = items[0];
+	/** What the tag shows for a node's ranked items: the first MAX_SHOWN, and how many more. */
+	function tag(items) {
+		var shown = items.slice(0, MAX_SHOWN), hidden = items.slice(MAX_SHOWN);
 		return {
-			level: lead.level || "muted",
-			label: lead.label,
-			more: items.length - 1,
-			tooltip: items.map(function(i) { return i.tooltip; }).filter(Boolean).join("<hr>"),
-			click: lead.click || null,
-			context: (items.filter(function(i) { return i.context; })[0] || {}).context || null
+			shown: shown,
+			more: hidden.length,
+			moreTooltip: hidden.map(function(i) { return i.tooltip; }).filter(Boolean).join("<hr>")
 		};
 	}
 
-	var current = {}; // key -> chip, for the click handlers
+	var current = {}; // "key|index" -> item, for the click handlers
 
 	// Only draw in the page (real jQuery), not under the unit tests' stand-ins.
 	function inPage() { return typeof document !== "undefined" && typeof $ === "function" && !!$.fn && !!$.fn.jquery; }
@@ -64,25 +62,31 @@ tripwire.nodeStatus = (function() {
 	function render() {
 		pending = false;
 		if (!inPage()) { return; }
-		$("#chainMap .node-status").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } }).remove();
+		$("#chainMap .node-status, #chainMap .node-status-seg").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } });
+		$("#chainMap .node-status").remove();
 		current = {};
 		var all = byNode();
 		Object.keys(all).forEach(function(key) {
-			var c = chip(all[key]);
+			var t = tag(all[key]);
 			var sel = key.charAt(0) === "s" ? "[data-sigid='" + key.slice(2) + "']" : "[data-nodeid='" + key.slice(2) + "']";
 			$("#chainMap " + sel).each(function() {
-				var $b = $("<span class='node-status'></span>")
-					.addClass("status-" + c.level)
-					.toggleClass("clickable", !!c.click)
-					.attr("data-status-key", key)
-					.attr("data-tooltip", c.tooltip)
-					.text(c.label);
-				if (c.more) { $b.append($("<small></small>").text(" +" + c.more)); }
-				var $icons = $(this).find(".nodeIcons > div").last();
-				($icons.length ? $icons : $(this)).prepend($b);
-				if (typeof Tooltips !== "undefined") { Tooltips.attach($b); }
+				var $tag = $("<span class='node-status'></span>");
+				t.shown.forEach(function(item, i) {
+					current[key + "|" + i] = item;
+					var $seg = $("<span class='node-status-seg'></span>")
+						.addClass("status-" + (item.level || "muted"))
+						.toggleClass("clickable", !!item.click)
+						.attr("data-status-ref", key + "|" + i)
+						.attr("data-tooltip", item.tooltip || "")
+						.text(item.label);
+					$tag.append($seg);
+				});
+				if (t.more) {
+					$tag.append($("<span class='node-status-seg node-status-more'></span>").attr("data-tooltip", t.moreTooltip).text("+" + t.more));
+				}
+				$(this).append($tag);
+				if (typeof Tooltips !== "undefined") { Tooltips.attach($tag.find("[data-tooltip]")); }
 			});
-			current[key] = c;
 		});
 	}
 
@@ -95,22 +99,22 @@ tripwire.nodeStatus = (function() {
 	}
 
 	if (inPage()) {
-		$(document).on("click", "#chainMap .node-status", function(e) {
-			var c = current[this.getAttribute("data-status-key")];
-			if (!c || !c.click) { return; }
+		$(document).on("click", "#chainMap .node-status-seg", function(e) {
+			var item = current[this.getAttribute("data-status-ref")];
+			e.stopPropagation(); // never select or drag the node under the tag
+			if (!item || !item.click) { return; }
 			e.preventDefault();
-			e.stopPropagation();
-			c.click(e);
+			item.click(e);
 		});
-		$(document).on("contextmenu", "#chainMap .node-status", function(e) {
-			var c = current[this.getAttribute("data-status-key")];
-			if (!c || !c.context) { return; }
+		$(document).on("contextmenu", "#chainMap .node-status-seg", function(e) {
+			var item = current[this.getAttribute("data-status-ref")];
+			if (!item || !item.context) { return; }
 			e.preventDefault();
 			e.stopPropagation();
 			if (typeof Tooltips !== "undefined" && Tooltips.close) { Tooltips.close(); }
-			c.context(e);
+			item.context(e);
 		});
 	}
 
-	return { set: set, render: render, rank: rank, chip: chip, byNode: byNode, _reset: function() { sources = {}; } };
+	return { set: set, render: render, rank: rank, tag: tag, byNode: byNode, _reset: function() { sources = {}; } };
 })();
