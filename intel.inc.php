@@ -10,6 +10,98 @@
 if (!defined('TP_INTEL_MAX_PILOTS')) define('TP_INTEL_MAX_PILOTS', 100);
 
 /**
+ * Rewrite what EVE copies into lines tp_intel_lines() understands, and pull
+ * out IDs that come with the text:
+ *   - kill reports ("Victim: ..." / "Name: ... (laid the final blow)" blocks
+ *     with Corp, Alliance, Ship / Destroyed): one "pilot <tab> ship <tab>
+ *     corp <tab> alliance" line per person; the item lists are dropped;
+ *   - chat lines "[ 2026.12.06 20:00:00 ] Name > text": the speaker;
+ *   - chat links "<url=showinfo:1377//90000001>Name</url>" (or <a href=...>)
+ *     and zKillboard / EVE Who links: the character, corporation or alliance
+ *     ID, kept as a ref; the link's text stays as a name.
+ * Everything else (Local, overview, D-Scan, fleet, Show Info) passes through.
+ * Returns array('text' => string, 'refs' => [array('kind', 'id')],
+ *   'kind' => 'killmail' | 'chat' | 'paste', 'killmail' => {system, time} | null).
+ * Only a 'paste' says who is in a system now; a kill report is a past fight,
+ * possibly elsewhere, and chat names reporters as well as hostiles, so the
+ * Intel pane doesn't pin those to the scout's system.
+ */
+function tp_intel_prepare($text) {
+	$refs = array();
+	$ref = function($kind, $id) use (&$refs) { $id = (int) $id; if ($id > 0) $refs[$kind . ':' . $id] = array('kind' => $kind, 'id' => $id); };
+	$text = (string) $text;
+
+	// showinfo:<typeID>//<itemID>: 1373-1386 characters, 2 corporations, 16159 alliances.
+	$text = preg_replace_callback('/showinfo:(\d+)\/\/(\d+)/i', function($m) use ($ref) {
+		$t = (int) $m[1];
+		if ($t >= 1373 && $t <= 1386) $ref('character', $m[2]);
+		elseif ($t === 2) $ref('corporation', $m[2]);
+		elseif ($t === 16159) $ref('alliance', $m[2]);
+		return '';
+	}, $text);
+	$text = preg_replace_callback('#https?://(?:www\.)?(?:zkillboard\.com|evewho\.com)/(character|corporation|alliance)/(\d+)/?\S*#i', function($m) use ($ref) {
+		$ref(strtolower($m[1]), $m[2]);
+		return '';
+	}, $text);
+	// Link markup goes; its text (the name) stays.
+	$text = preg_replace('/<\/?(?:url|a|font|color|b|i|u|br)\b[^>]*>/i', '', $text);
+
+	$lines = preg_split('/\r\n|\r|\n/', $text);
+	$isKillmail = (bool) preg_grep('/^\s*(Victim|Name):\s*\S/', $lines) && (bool) preg_grep('/^\s*(Corp|Ship|Destroyed):\s*\S/', $lines);
+	$out = array();
+	$block = null;
+	$inItems = false;
+	$chat = false;
+	$kmInfo = $isKillmail ? array('system' => null, 'time' => null) : null;
+	$flush = function() use (&$block, &$out) {
+		if ($block && $block['name'] !== '') {
+			$out[] = implode("\t", array_filter(array($block['name'], $block['ship'], $block['corp'], $block['alliance']), 'strlen'));
+		}
+		$block = null;
+	};
+	foreach ($lines as $line) {
+		$trim = trim($line);
+		// Chat: "[ 2026.12.06 20:00:00 ] Name > message"
+		if (preg_match('/^\[\s*\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2}\s*\]\s*(.+?)\s+>\s?/u', $trim, $m)) {
+			$out[] = $m[1];
+			$chat = true;
+			continue;
+		}
+		if (!$isKillmail) { $out[] = $line; continue; }
+		if ($kmInfo['time'] === null && preg_match('/^(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}:\d{2})(?::\d{2})?$/', $trim, $d)) {
+			$kmInfo['time'] = $d[1] . '-' . $d[2] . '-' . $d[3] . ' ' . $d[4];
+			continue;
+		}
+
+		if (preg_match('/^(Destroyed|Dropped) items:/i', $trim)) { $flush(); $inItems = true; continue; }
+		if (!preg_match('/^(Victim|Name|Corp|Alliance|Faction|Destroyed|Ship|Weapon|System|Security|Damage Taken|Damage Done|Moon|Involved parties):\s*(.*)$/i', $trim, $m)) {
+			// Item lines (and the date) are not people.
+			if (!$inItems && $trim !== '' && !preg_match('/^\d{4}\.\d{2}\.\d{2}/', $trim)) $out[] = $line;
+			continue;
+		}
+		$key = strtolower($m[1]);
+		if ($key === 'system' && $kmInfo['system'] === null) $kmInfo['system'] = mb_substr(trim($m[2]), 0, 50);
+		$val = trim(preg_replace('/\s*\((laid the final blow|top damage)\)\s*$/i', '', $m[2]));
+		if (in_array(strtolower($val), array('none', 'unknown', ''), true)) $val = '';
+		if ($key === 'victim' || $key === 'name') {
+			$flush();
+			$inItems = false;
+			// NPCs come as "Guristas Destroyer / Guristas Pirates".
+			$block = array('name' => strpos($val, ' / ') === false ? $val : '', 'ship' => '', 'corp' => '', 'alliance' => '');
+		} elseif ($block) {
+			if ($key === 'corp') $block['corp'] = $val;
+			elseif ($key === 'alliance') $block['alliance'] = $val;
+			elseif ($key === 'ship' || $key === 'destroyed') $block['ship'] = $val;
+		}
+	}
+	$flush();
+	return array(
+		'text' => implode("\n", $out), 'refs' => array_values($refs),
+		'kind' => $isKillmail ? 'killmail' : ($chat ? 'chat' : 'paste'), 'killmail' => $kmInfo,
+	);
+}
+
+/**
  * Split pasted text into lines of candidate names.
  * Returns list of array('raw' => line, 'cells' => [candidate, ...]).
  */
@@ -691,4 +783,42 @@ function tp_intel_summarise_org_stats($stats) {
 		}
 	}
 	return $out;
+}
+
+/**
+ * Corporations and alliances named in a paste on their own: a name copied
+ * from a Character Information window ("Pandemic Horde Inc." or
+ * "Goonswarm Federation [CONDI]"), or a list of them. Lines that are pilots,
+ * D-Scan or structures are left out, so an overview's Corporation column
+ * doesn't list every pilot's corp again; a lone name that is both a pilot
+ * and a corp or alliance is both.
+ * Returns list of array('kind' => 'corporation'|'alliance', 'id', 'name').
+ */
+function tp_intel_orgs(array $lines, array $resolved, array $skipTypes = array(), $max = 20) {
+	$chars = isset($resolved['characters']) ? $resolved['characters'] : array();
+	$types = isset($resolved['inventory_types']) ? $resolved['inventory_types'] : array();
+	$kinds = array('corporation' => 'corporations', 'alliance' => 'alliances');
+	$out = array();
+	foreach ($lines as $line) {
+		if (isset($line['typeID'])) continue;
+		$single = strpos($line['raw'], "\t") === false;
+		$skip = false;
+		foreach ($line['cells'] as $cell) {
+			$k = mb_strtolower($cell);
+			if (isset($types[$k]) && isset($skipTypes[$types[$k]['id']])) { $skip = true; break; }
+			if (isset($chars[$k]) && !$single) { $skip = true; break; }
+		}
+		if ($skip) continue;
+		foreach ($line['cells'] as $cell) {
+			$k = mb_strtolower($cell);
+			if (isset($chars[$k]) && $single && !isset($resolved['corporations'][$k]) && !isset($resolved['alliances'][$k])) continue 2;
+			foreach ($kinds as $kind => $cat) {
+				if (!isset($resolved[$cat][$k])) continue;
+				$o = $resolved[$cat][$k];
+				$key = $kind . ':' . $o['id'];
+				if (!isset($out[$key]) && count($out) < $max) $out[$key] = array('kind' => $kind, 'id' => (int) $o['id'], 'name' => $o['name']);
+			}
+		}
+	}
+	return array_values($out);
 }

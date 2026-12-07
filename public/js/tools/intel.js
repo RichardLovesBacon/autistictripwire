@@ -25,6 +25,7 @@ window.tpIntel = (function() {
 		var structs = q("structs");
 		var residentsBox = q("residents");
 		var orgCard = q("orgcard");
+		var orgsBox = q("orgs");
 		var run = 0, rows = [], sortKey = null, sortDir = -1;
 
 		function img(kind, id, size, alt) {
@@ -350,6 +351,15 @@ window.tpIntel = (function() {
 			});
 		}
 
+		// Corporations and alliances named in the paste (copied from Show Info).
+		function showOrgs(list) {
+			orgsBox.textContent = "";
+			orgsBox.classList.toggle("hidden", !list.length);
+			if (!list.length) { return; }
+			orgsBox.appendChild(el("b", { text: (list.length === 1 ? "Named in the paste: " : "Named in the paste (" + list.length + "): ") }));
+			list.forEach(function(o) { orgsBox.appendChild(el("span", { className: "tp-resident" }, [orgLink(o.kind, o, true)])); });
+		}
+
 		// --- Org card: one corp or alliance ---
 
 		var orgInfoCache = {};
@@ -502,6 +512,7 @@ window.tpIntel = (function() {
 		function showRows(pilots) {
 			run++;
 			showStructures([]);
+			showOrgs([]);
 			residentsBox.classList.add("hidden");
 			tbody.textContent = "";
 			rows = pilots.map(function(p) {
@@ -528,13 +539,31 @@ window.tpIntel = (function() {
 			var typed = systemIn ? systemIn.value.trim() : "", auto = typed ? null : autoSystem();
 			T.json("intel_api.php?action=resolve", { text: text, system: typed || (auto ? String(auto.id) : "") }).then(function(data) {
 				if (mine !== run) { return; }
+				// Only a paste of who's around (Local, overview, fleet...) is pinned to the
+				// scout's system. A kill report is a past fight, maybe elsewhere; chat names
+				// reporters as well as hostiles. Those show here but stay off the map.
+				if (data.source === "killmail") {
+					ctx = null;
+					var km = data.killmail || {};
+					pinNote = " Kill report" + (km.system ? " from " + km.system : "") + (km.time ? " at " + km.time + " EVE" : "") + ": corps and alliances are their current ones, not pinned to the map.";
+				} else if (data.source === "chat") {
+					ctx = null;
+					pinNote = " From chat: not pinned to the map.";
+				}
 				tbody.textContent = "";
 				rows = data.pilots.map(function(p) { var r = { p: p, tr: pilotRow(p), stats: null }; tbody.appendChild(r.tr); return r; });
 				table.classList.toggle("hidden", !rows.length);
 				showStructures(data.structures || []);
+				var orgs = data.orgs || [];
+				showOrgs(orgs);
+				// One corp or alliance on its own: open its card straight away.
+				if (orgs.length === 1 && !rows.length && !data.structures.length) { openOrg(orgs[0].kind, orgs[0].id); }
 				var owners = lookUpStructures(data, mine);
 				if (!rows.length) {
-					if (!data.structures.length) { status.textContent = "No pilots or structures found in that paste."; return; }
+					if (!data.structures.length) {
+						status.textContent = orgs.length ? orgs.length + (orgs.length === 1 ? " corporation or alliance." : " corporations and alliances.") : "No pilots, structures, corporations or alliances found in that paste.";
+						return;
+					}
 					var n = data.structures.length + (data.structures.length === 1 ? " structure" : " structures");
 					status.textContent = n + (data.system ? ". Reading killmails in " + data.system.name + "…" : ".");
 					return owners.then(function() { if (mine === run) { status.textContent = n + (data.system ? " in " + data.system.name : "") + "."; } });

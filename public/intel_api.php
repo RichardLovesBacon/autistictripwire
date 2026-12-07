@@ -24,7 +24,9 @@ $action = isset($_GET['action']) ? $_GET['action'] : '';
 if ($action === 'resolve') {
 	$text = tp_request_text('text');
 	if (strlen($text) > 200000) tp_json_out(array('error' => 'Paste is too long'), 413);
-	$lines = tp_intel_lines($text);
+	// Kill reports, chat lines and links become plain lines; links also give IDs.
+	$prep = tp_intel_prepare($text);
+	$lines = tp_intel_lines($prep['text']);
 	$cells = array();
 	foreach ($lines as $l) foreach ($l['cells'] as $c) $cells[] = $c;
 	$cells = array_slice(array_values(array_unique($cells)), 0, 2000);
@@ -55,6 +57,25 @@ if ($action === 'resolve') {
 	}
 
 	$pilots = tp_intel_pilots($lines, $resolved, TP_INTEL_MAX_PILOTS, $structureTypes);
+	$orgs = tp_intel_orgs($lines, $resolved, $structureTypes);
+
+	// People and groups that came as IDs (chat links, zKillboard / EVE Who URLs).
+	if ($prep['refs']) {
+		$have = array();
+		foreach ($pilots as $p) $have['character:' . $p['id']] = true;
+		foreach ($orgs as $o) $have[$o['kind'] . ':' . $o['id']] = true;
+		$refNames = tp_esi_names(array_column($prep['refs'], 'id'));
+		foreach ($prep['refs'] as $r) {
+			$k = $r['kind'] . ':' . $r['id'];
+			if (isset($have[$k]) || !isset($refNames[$r['id']])) continue;
+			$have[$k] = true;
+			if ($r['kind'] === 'character') {
+				if (count($pilots) < TP_INTEL_MAX_PILOTS) $pilots[] = array('id' => $r['id'], 'name' => $refNames[$r['id']], 'ships' => array(), 'lines' => 1);
+			} else {
+				$orgs[] = array('kind' => $r['kind'], 'id' => $r['id'], 'name' => $refNames[$r['id']]);
+			}
+		}
+	}
 
 	$aff = tp_esi_affiliation(array_column($pilots, 'id'));
 	$orgIDs = array();
@@ -75,7 +96,7 @@ if ($action === 'resolve') {
 		if ($hit) $p['war'] = array('id' => $hit['war'], 'live' => $hit['started'] !== null && $hit['started'] <= time());
 	}
 	unset($p);
-	tp_json_out(array('pilots' => $pilots, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
+	tp_json_out(array('source' => $prep['kind'], 'killmail' => $prep['killmail'], 'pilots' => $pilots, 'orgs' => $orgs, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
 }
 
 if ($action === 'structures') {

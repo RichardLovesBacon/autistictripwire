@@ -262,5 +262,56 @@ $os = tp_intel_summarise_org_stats(null);
 check(!$os['known'] && $os['topPilots'] === array() && $os['avgGang'] === null, 'org stats: empty answer');
 
 
+// ---- Corporations and alliances named on their own (Show Info) ----
+$or = array(
+	'corporations' => array('pandemic horde inc.' => r(98388312, 'Pandemic Horde Inc.'), 'some corp' => r(98000001, 'Some Corp'), 'twin' => r(98000077, 'Twin')),
+	'alliances' => array('goonswarm federation' => r(1354830081, 'Goonswarm Federation')),
+	'characters' => array('chribba' => r(196379789, 'Chribba'), 'twin' => r(5005, 'Twin')),
+	'inventory_types' => array('astrahus' => r(35832, 'Astrahus'), 'loki' => r(29990, 'Loki')),
+);
+$o = tp_intel_orgs(tp_intel_lines("Pandemic Horde Inc."), $or);
+check($o === array(array('kind' => 'corporation', 'id' => 98388312, 'name' => 'Pandemic Horde Inc.')), 'orgs: a corp name on its own', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Goonswarm Federation [CONDI]\n  Pandemic Horde Inc.  \nGoonswarm Federation"), $or);
+check(count($o) === 2 && $o[0]['kind'] === 'alliance' && $o[0]['id'] === 1354830081 && $o[1]['id'] === 98388312, 'orgs: ticker stripped, list, no duplicates', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Chribba\n12 km\tChribba\tLoki\tSome Corp"), $or);
+check($o === array(), 'orgs: pilots and their overview corp column are not listed', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Astrahus\tMy Hole\tSome Corp\n35832\tA\tAstrahus\t-"), $or, array(35832 => true));
+check($o === array(), 'orgs: structure owners and D-Scan lines are not listed', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Twin"), $or);
+check(count($o) === 1 && $o[0]['id'] === 98000077, 'orgs: a lone name that is also a pilot still counts', json_encode($o));
+check(count(tp_intel_pilots(tp_intel_lines("Twin"), $or)) === 1, 'orgs: ...and stays a pilot too');
+
+// ---- Formats EVE copies: kill reports, chat, links ----
+$km = "2026.12.06 20:01:02\n\nVictim: Some Pilot\nCorp: Some Corp\nAlliance: None\nFaction: Unknown\nDestroyed: Loki\nSystem: J123456\nSecurity: -1.0\nDamage Taken: 12345\n\n"
+	. "Involved parties:\n\nName: Chribba (laid the final blow)\nSecurity: 5.0\nCorp: Pandemic Horde Inc.\nAlliance: Goonswarm Federation\nFaction: None\nShip: Sabre\nWeapon: 125mm Gatling AutoCannon II\nDamage Done: 9000\n\n"
+	. "Name: Guristas Destroyer / Guristas Pirates\nDamage Done: 10\n\n"
+	. "Destroyed items:\n\nWarp Scrambler II\nLoki Core - Immobility Drivers, Qty: 1\n\nDropped items:\n\nNanite Repair Paste, Qty: 50 (Cargo)\n";
+$pr = tp_intel_prepare($km);
+check($pr['text'] === "Some Pilot\tLoki\tSome Corp\nChribba\tSabre\tPandemic Horde Inc.\tGoonswarm Federation", 'formats: kill report becomes one line per person, items dropped', json_encode($pr['text']));
+check($pr['kind'] === 'killmail' && $pr['killmail'] === array('system' => 'J123456', 'time' => '2026-12-06 20:01'), 'formats: kill report says where and when', json_encode($pr));
+$kmRes = array('characters' => array('some pilot' => r(1001, 'Some Pilot'), 'chribba' => r(196379789, 'Chribba')),
+	'inventory_types' => array('loki' => r(29990, 'Loki'), 'sabre' => r(22456, 'Sabre')),
+	'corporations' => array('some corp' => r(98000001, 'Some Corp'), 'pandemic horde inc.' => r(98388312, 'Pandemic Horde Inc.')),
+	'alliances' => array('goonswarm federation' => r(1354830081, 'Goonswarm Federation')));
+$p = tp_intel_pilots(tp_intel_lines($pr['text']), $kmRes);
+check(count($p) === 2 && $p[0]['ships'][0]['name'] === 'Loki' && $p[1]['name'] === 'Chribba' && $p[1]['ships'][0]['name'] === 'Sabre', 'formats: kill report pilots with their ships', json_encode($p));
+check(tp_intel_orgs(tp_intel_lines($pr['text']), $kmRes) === array(), 'formats: kill report corps are the pilots\', not listed again');
+
+$pr = tp_intel_prepare("[ 2026.12.06 20:00:00 ] Chribba > red in local\n[ 2026.12.06 20:00:05 ] Some Pilot > o7");
+check($pr['text'] === "Chribba\nSome Pilot" && $pr['refs'] === array() && $pr['kind'] === 'chat', 'formats: chat lines give the speaker', json_encode($pr));
+
+$pr = tp_intel_prepare("[ 2026.12.06 20:00:00 ] Some Pilot > <url=showinfo:1377//90000001>Bad Guy</url> in <url=showinfo:5//31000005>Thera</url>, corp <url=showinfo:2//98000009>Bad Corp</url> <url=showinfo:16159//99000009>Bad Alliance</url> <url=showinfo:29990//1234>Loki</url>");
+check($pr['refs'] === array(array('kind' => 'character', 'id' => 90000001), array('kind' => 'corporation', 'id' => 98000009), array('kind' => 'alliance', 'id' => 99000009)), 'formats: chat links give character, corp and alliance IDs', json_encode($pr['refs']));
+check($pr['text'] === 'Some Pilot', 'formats: a chat line keeps only the speaker', json_encode($pr['text']));
+$pr = tp_intel_prepare('<a href="showinfo:1383//2112345678">Linked Pilot</a>');
+check($pr['refs'] === array(array('kind' => 'character', 'id' => 2112345678)) && $pr['text'] === 'Linked Pilot', 'formats: an <a href> link keeps its name', json_encode($pr));
+
+$pr = tp_intel_prepare("https://zkillboard.com/character/196379789/\nhttps://evewho.com/corporation/98388312\nhttps://zkillboard.com/alliance/1354830081/losses/");
+check($pr['refs'] === array(array('kind' => 'character', 'id' => 196379789), array('kind' => 'corporation', 'id' => 98388312), array('kind' => 'alliance', 'id' => 1354830081)) && trim($pr['text']) === '', 'formats: zKillboard and EVE Who links', json_encode($pr));
+
+$local = "Chribba\nSome Pilot\n12 km\tChribba\tLoki";
+check(tp_intel_prepare($local)['text'] === $local && tp_intel_prepare($local)['kind'] === 'paste' && tp_intel_prepare($local)['killmail'] === null, 'formats: Local and overview pass through unchanged, as a paste');
+check(tp_intel_prepare("35833\tJ1 - Home\tFortizar\t-\nName of a thing")['text'] === "35833\tJ1 - Home\tFortizar\t-\nName of a thing", 'formats: D-Scan passes through, a lone "Name" word is not a kill report');
+
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
