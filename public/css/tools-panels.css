@@ -69,3 +69,4 @@
 .gridWidget .tp-card-head b { font-size: 12px; }
 .gridWidget .tp-tool .tp-card-close { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: none; border: 0; color: var(--n-600); font-size: 14px; }
 .gridWidget .tp-tool .tp-card-close:hover { color: var(--n-880); }
+.gridWidget .tp-intel-orgs { margin: 0 0 8px; line-height: 22px; }
