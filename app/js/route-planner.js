@@ -286,6 +286,21 @@ var routePlanner = (function() {
 		return close[0];
 	}
 
+	/**
+	 * Why no hub can take the market goods, when chooseHub found none:
+	 * "no-buyers" (no hub has buy orders for them), "no-route" (no hub can be
+	 * reached from the start), "unreachable-buyers" (the hubs that buy them
+	 * can't be reached), or null when there's nothing wrong.
+	 */
+	function hubProblem(hubs, costs) {
+		hubs = hubs || [];
+		if (!hubs.length || chooseHub(hubs, costs)) { return null; }
+		var reach = function(h) { return costs[h.systemID] !== null && costs[h.systemID] !== undefined; };
+		if (!hubs.some(function(h) { return h.buy > 0; })) { return "no-buyers"; }
+		if (!hubs.some(reach)) { return "no-route"; }
+		return "unreachable-buyers";
+	}
+
 	/** Systems to set as waypoints, in order: every k-space system after the start. The final one may be a station. */
 	function waypoints(route) {
 		var out = [];
@@ -648,27 +663,50 @@ var routePlanner = (function() {
 				stops.push({ label: "Red loot buyer", kind: "red", targets: guidance_profiles.redLootSystems.map(function(x) { return x + 30000000; }) });
 				notes.push("Red loot " + isk(cargo.red.value) + " to the nearest CONCORD/DED/SCC buyer");
 			}
-			var hubLine = null;
+			var hubLine = null, problem = null;
 			if (cargo.hubs && cargo.hubs.length) {
 				var graph = currentGraph(), o = opts(), costs = {};
 				cargo.hubs.forEach(function(h) { var r = cheapest(graph, start, [h.systemID], o); costs[h.systemID] = r ? r.cost : null; });
+				hubLine = cargo.hubs.slice().sort(function(a, b) { return b.buy - a.buy; }).map(function(h) {
+					return h.name + " " + isk(h.buy) + (costs[h.systemID] === null ? " (no route)" : "");
+				}).join(" · ");
 				var hub = chooseHub(cargo.hubs, costs);
 				if (hub) {
 					var stations = {}; stations[hub.systemID] = hub.station;
 					stops.push({ label: hub.name, kind: "hub", targets: [hub.systemID], stations: stations, last: true });
 					notes.push("Market goods " + isk(hub.buy) + " (buy orders) at " + hub.name);
-					hubLine = cargo.hubs.slice().sort(function(a, b) { return b.buy - a.buy; }).map(function(h) {
-						return h.name + " " + isk(h.buy) + (costs[h.systemID] === null ? " (no route)" : "");
-					}).join(" · ");
-				} else if (cargo.market && cargo.market.length) {
-					notes.push("No hub buys the market goods");
+				} else {
+					problem = hubProblemText(hubProblem(cargo.hubs, costs), graph, start, o, cargo.hubs);
+					notes.push(problem);
 				}
 			}
 			if (cargo.unmatched && cargo.unmatched.length) { notes.push(cargo.unmatched.length + " line(s) not recognised"); }
-			if (!stops.length) { status("Nothing in that paste has a buyer", true); return; }
+			if (!stops.length) {
+				var why = problem ||
+					(cargo.unmatched && cargo.unmatched.length ? "Couldn't recognise any item in that paste (first line: \"" + String(cargo.unmatched[0]).slice(0, 60) + "\")" : "Nothing in that paste has a buyer");
+				status(why + (hubLine ? ". Buy value by hub: " + hubLine : ""), true);
+				render(null);
+				return;
+			}
 			$("#routeWidget .route-cargo").addClass("hidden");
 			return run("Sell", start, stops, { notes: notes, hubs: hubLine });
 		}).catch(function(e) { status("Couldn't value the cargo: " + e.message, true); });
+	}
+
+	/** A sentence for hubProblem's answer, with a ship size that would get there when there is one. */
+	function hubProblemText(problem, graph, start, o, hubs) {
+		if (problem === "no-buyers") { return "No trade hub has buy orders for the market goods"; }
+		var from = nameOf(start), ship = SHIPS[o.ship] || SHIPS.cruiser;
+		var text = problem === "no-route" ? "No route from " + from + " to any trade hub" : "No route from " + from + " to a hub that buys the market goods";
+		text += " with Ship set to " + ship.label;
+		var targets = hubs.filter(function(h) { return h.buy > 0; }).map(function(h) { return h.systemID; });
+		var smaller = Object.keys(SHIPS).filter(function(k) { return SHIPS[k].mass < ship.mass; }).sort(function(a, b) { return SHIPS[b].mass - SHIPS[a].mass; });
+		for (var i = 0; i < smaller.length; i++) {
+			if (cheapest(graph, start, targets, Object.assign({}, o, { ship: smaller[i] }))) {
+				return text + ": a hole on the way is too small. Set Ship to " + SHIPS[smaller[i]].label + " if you're flying one";
+			}
+		}
+		return text + (isWormholeSpace(start) ? ": is the way out of " + from + " on the chain map?" : "");
 	}
 
 	function hopLine(from, to, edge) {
@@ -859,7 +897,7 @@ var routePlanner = (function() {
 		init: init, replan: replan,
 		// exposed for tests
 		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
-		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub,
+		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub, hubProblem: hubProblem, hubProblemText: hubProblemText,
 		waypoints: waypoints, recipients: recipients, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
 	};
 })();

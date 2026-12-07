@@ -129,6 +129,25 @@ describe('Route planner', () => {
 		assert.strictEqual(rp.chooseHub(hubs, {}), null);
 	});
 
+	it('says why no hub can take the market goods', () => {
+		const hubs = [{ key: 'jita', buy: 100, systemID: 1 }, { key: 'amarr', buy: 0, systemID: 2 }];
+		assert.strictEqual(rp.hubProblem(hubs, { 1: 5, 2: 3 }), null);
+		assert.strictEqual(rp.hubProblem(hubs, { 1: null, 2: null }), 'no-route');
+		assert.strictEqual(rp.hubProblem(hubs, { 1: null, 2: 3 }), 'unreachable-buyers');
+		assert.strictEqual(rp.hubProblem(hubs.map((h) => Object.assign({}, h, { buy: 0 })), { 1: 5, 2: 3 }), 'no-buyers');
+		assert.strictEqual(rp.hubProblem([], {}), null);
+	});
+
+	it('suggests a smaller ship when a hole on the way to the hub is too small', () => {
+		const graph = rp.buildGraph(gates(), holes({ jump: 5e6 }));
+		const hubs = [{ key: 'jita', buy: 100, systemID: id('Jita') }];
+		const text = rp.hubProblemText('no-route', graph, J, base(), hubs);
+		assert.ok(/Set Ship to Frigate/.test(text), text);
+		assert.strictEqual(rp.hubProblemText('no-buyers', graph, J, base(), hubs), 'No trade hub has buy orders for the market goods');
+		const cut = rp.hubProblemText('no-route', rp.buildGraph(gates(), []), J, base(), hubs);
+		assert.ok(/on the chain map/.test(cut), cut);
+	});
+
 	it('turns a route into k-space waypoints, ending at the station', () => {
 		const route = { legs: [
 			{ stop: { label: 'a' }, path: [id('Urlen'), J, id('Perimeter')] },
