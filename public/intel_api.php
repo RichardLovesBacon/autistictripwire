@@ -28,9 +28,33 @@ if ($action === 'resolve') {
 	$cells = array();
 	foreach ($lines as $l) foreach ($l['cells'] as $c) $cells[] = $c;
 	$cells = array_slice(array_values(array_unique($cells)), 0, 2000);
+	// The system the paste was taken in (for structure owners): an ID, or a name resolved with the rest.
+	$systemIn = trim(tp_request_text('system'));
+	if ($systemIn !== '' && !ctype_digit($systemIn)) $cells[] = $systemIn;
 	$resolved = tp_esi_ids($cells);
 	if (!$resolved && !empty($GLOBALS['tp_esi_error'])) tp_json_out(array('error' => $GLOBALS['tp_esi_error']), 502);
-	$pilots = tp_intel_pilots($lines, $resolved);
+
+	// Which named types are structures (cached a month per type).
+	$typeIDs = array();
+	foreach (isset($resolved['inventory_types']) ? $resolved['inventory_types'] : array() as $t) $typeIDs[] = $t['id'];
+	foreach ($lines as $l) if (isset($l['typeID'])) $typeIDs[] = $l['typeID'];
+	$typeInfo = tp_esi_type_info(array_slice(array_values(array_unique($typeIDs)), 0, 300));
+	$structureTypes = array();
+	foreach ($typeInfo as $t => $info) if (tp_intel_is_structure($info)) $structureTypes[$t] = true;
+	$structures = $structureTypes ? tp_intel_structures($lines, $resolved, $typeInfo) : array();
+
+	$system = null;
+	if ($systemIn !== '') {
+		if (ctype_digit($systemIn)) {
+			$sid = (int) $systemIn;
+			$sn = tp_esi_names(array($sid));
+			if (isset($sn[$sid])) $system = array('id' => $sid, 'name' => $sn[$sid]);
+		} elseif (isset($resolved['systems'][mb_strtolower($systemIn)])) {
+			$system = $resolved['systems'][mb_strtolower($systemIn)];
+		}
+	}
+
+	$pilots = tp_intel_pilots($lines, $resolved, TP_INTEL_MAX_PILOTS, $structureTypes);
 
 	$aff = tp_esi_affiliation(array_column($pilots, 'id'));
 	$orgIDs = array();
@@ -51,7 +75,139 @@ if ($action === 'resolve') {
 		if ($hit) $p['war'] = array('id' => $hit['war'], 'live' => $hit['started'] !== null && $hit['started'] <= time());
 	}
 	unset($p);
-	tp_json_out(array('pilots' => $pilots, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
+	tp_json_out(array('pilots' => $pilots, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
+}
+
+if ($action === 'structures') {
+	// Who owns the structures in a system, and who is active there, from its
+	// newest killmails on zKillboard (one call, cached for an hour).
+	$sid = isset($_GET['system']) ? (int) $_GET['system'] : 0;
+	if ($sid <= 0) tp_json_out(array('error' => 'Bad system'), 400);
+	$r = tp_zkill('/solarSystemID/' . $sid . '/', 3600);
+	if ($r['json'] === null && $r['status'] !== 200) tp_json_out(array('error' => 'zKillboard: ' . $r['error']), $r['status'] === 429 ? 429 : 502);
+	$mails = tp_zkill_mails($r['json'], 200);
+	$ev = tp_intel_system_evidence($mails);
+
+	$ids = array();
+	$typeIDs = array();
+	foreach ($ev['sightings'] as $s) { $ids[] = $s['corporationID']; $ids[] = $s['allianceID']; $typeIDs[] = $s['typeID']; }
+	foreach ($ev['residents'] as $x) $ids[] = $x['id'];
+	$names = tp_esi_names(array_merge(array_filter($ids), array($sid)));
+	$typeInfo = tp_esi_type_info($typeIDs);
+	$ref = function($id) use ($names) { return $id ? array('id' => (int) $id, 'name' => isset($names[$id]) ? $names[$id] : '') : null; };
+
+	$owners = array();
+	foreach ($ev['sightings'] as $s) {
+		$ti = isset($typeInfo[$s['typeID']]) ? $typeInfo[$s['typeID']] : array('name' => '', 'group' => '', 'groupID' => 0, 'categoryID' => 0);
+		$owners[] = array(
+			'type' => array('id' => $s['typeID'], 'name' => $ti['name'], 'group' => $ti['group'], 'family' => tp_intel_structure_family($ti)),
+			'structure' => tp_intel_is_structure($ti),
+			'corporation' => $ref($s['corporationID']), 'alliance' => $ref($s['allianceID']),
+			'shot' => $s['shot'], 'lost' => $s['lost'], 'last' => $s['last'], 'first' => $s['first'], 'killmailID' => $s['killmailID'],
+		);
+	}
+	$residents = array_map(function($x) use ($names) {
+		return $x + array('name' => isset($names[$x['id']]) ? $names[$x['id']] : '');
+	}, $ev['residents']);
+	tp_json_out(array(
+		'system' => $ref($sid), 'owners' => $owners, 'residents' => $residents,
+		'sample' => $ev['sample'], 'cached' => $r['cached'],
+	));
+}
+
+if ($action === 'orginfo') {
+	// One corp or alliance: who they are (ESI), how they fight (zKillboard
+	// stats), and who they fly with and shoot (their newest kills).
+	@set_time_limit(60);
+	$kind = isset($_GET['kind']) && $_GET['kind'] === 'alliance' ? 'alliance' : 'corporation';
+	$id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+	if ($id <= 0) tp_json_out(array('error' => 'Bad ID'), 400);
+	$plural = $kind === 'alliance' ? 'alliances' : 'corporations';
+
+	$esi = tp_esi('GET', '/' . $plural . '/' . $id . '/', null, 86400);
+	if (!is_array($esi['json'])) tp_json_out(array('error' => 'ESI: ' . $esi['error']), $esi['status'] === 404 ? 404 : 502);
+	$e = $esi['json'];
+	$org = array(
+		'kind' => $kind, 'id' => $id,
+		'name' => isset($e['name']) ? $e['name'] : '', 'ticker' => isset($e['ticker']) ? $e['ticker'] : '',
+		'founded' => isset($e['date_founded']) ? substr($e['date_founded'], 0, 10) : null,
+		'npc' => $kind === 'corporation' && tp_intel_npc_corp($id),
+	);
+	$ids = array();
+	$exclude = array('corporation' => array(), 'alliance' => array());
+	if ($kind === 'corporation') {
+		$org['members'] = isset($e['member_count']) ? (int) $e['member_count'] : null;
+		$org['ceo'] = isset($e['ceo_id']) ? (int) $e['ceo_id'] : null;
+		$org['alliance'] = isset($e['alliance_id']) ? (int) $e['alliance_id'] : null;
+		$org['warEligible'] = isset($e['war_eligible']) ? (bool) $e['war_eligible'] : null;
+		$ids[] = $org['ceo'];
+		$ids[] = $org['alliance'];
+		$exclude['corporation'][] = $id;
+		if ($org['alliance']) $exclude['alliance'][] = $org['alliance'];
+		// Alliances it has been in: friends it keeps, or a corp that hops around.
+		$h = tp_esi('GET', '/corporations/' . $id . '/alliancehistory/', null, 86400);
+		$org['history'] = array();
+		foreach (is_array($h['json']) ? $h['json'] : array() as $row) {
+			if (empty($row['alliance_id']) || (int) $row['alliance_id'] === $org['alliance']) continue;
+			$org['history'][] = array('id' => (int) $row['alliance_id'], 'since' => isset($row['start_date']) ? substr($row['start_date'], 0, 10) : null);
+			$ids[] = (int) $row['alliance_id'];
+			if (count($org['history']) >= 5) break;
+		}
+	} else {
+		$org['executor'] = isset($e['executor_corporation_id']) ? (int) $e['executor_corporation_id'] : null;
+		$ids[] = $org['executor'];
+		$exclude['alliance'][] = $id;
+		$c = tp_esi('GET', '/alliances/' . $id . '/corporations/', null, 86400);
+		$org['corporations'] = is_array($c['json']) ? array_map('intval', $c['json']) : array();
+		$org['corpCount'] = count($org['corporations']);
+		$org['corporations'] = array_slice($org['corporations'], 0, 30);
+		foreach ($org['corporations'] as $cid) $ids[] = $cid;
+	}
+
+	$zkKind = $kind === 'alliance' ? 'allianceID' : 'corporationID';
+	$stats = null;
+	$assoc = null;
+	$zkError = null;
+	if (!$org['npc']) {
+		$s = tp_zkill('/stats/' . $zkKind . '/' . $id . '/', 3600);
+		if ($s['json'] !== null || $s['status'] === 200) $stats = tp_intel_summarise_org_stats($s['json']);
+		else $zkError = $s['error'];
+		$k = tp_zkill('/kills/' . $zkKind . '/' . $id . '/', 3600);
+		if ($k['json'] !== null || $k['status'] === 200) $assoc = tp_intel_org_associates(tp_zkill_mails($k['json'], 100), $exclude);
+		elseif ($zkError === null) $zkError = $k['error'];
+		if ($assoc) {
+			foreach (array('flyWith', 'targets') as $list) foreach ($assoc[$list] as $o) $ids[] = $o['id'];
+		}
+	}
+
+	$names = tp_esi_names(array_filter($ids));
+	$nm = function($id) use ($names) { return $id ? array('id' => (int) $id, 'name' => isset($names[$id]) ? $names[$id] : '') : null; };
+	if ($kind === 'corporation') {
+		$org['ceo'] = $nm($org['ceo']);
+		$org['alliance'] = $nm($org['alliance']);
+		foreach ($org['history'] as &$row) $row['name'] = isset($names[$row['id']]) ? $names[$row['id']] : '';
+		unset($row);
+	} else {
+		$org['executor'] = $nm($org['executor']);
+		$org['corporations'] = array_map($nm, $org['corporations']);
+		usort($org['corporations'], function($a, $b) { return strcasecmp($a['name'], $b['name']); });
+	}
+	if ($assoc) {
+		foreach (array('flyWith', 'targets') as $list) {
+			foreach ($assoc[$list] as &$o) $o['name'] = isset($names[$o['id']]) ? $names[$o['id']] : '';
+			unset($o);
+		}
+	}
+
+	// At war with you? (wars.cron.php keeps the list.)
+	$enemies = tp_wars_enemies(tp_wars_active(), isset($_SESSION['corporationID']) ? (int) $_SESSION['corporationID'] : 0, isset($_SESSION['allianceID']) ? (int) $_SESSION['allianceID'] : 0);
+	$war = null;
+	$check = $kind === 'alliance' ? array($id) : array($id, $org['alliance'] ? $org['alliance']['id'] : 0);
+	foreach ($check as $c) {
+		if ($c && isset($enemies[$c])) { $war = array('id' => $enemies[$c]['war'], 'live' => $enemies[$c]['started'] !== null && $enemies[$c]['started'] <= time()); break; }
+	}
+
+	tp_json_out(array('org' => $org, 'stats' => $stats, 'associates' => $assoc, 'war' => $war, 'zkError' => $zkError));
 }
 
 if ($action === 'stats') {

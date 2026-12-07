@@ -21,6 +21,10 @@ window.tpIntel = (function() {
 		var status = q("status");
 		var table = q("table");
 		var tbody = table.querySelector("tbody");
+		var systemIn = q("system");
+		var structs = q("structs");
+		var residentsBox = q("residents");
+		var orgCard = q("orgcard");
 		var run = 0, rows = [], sortKey = null, sortDir = -1;
 
 		function img(kind, id, size, alt) {
@@ -33,16 +37,29 @@ window.tpIntel = (function() {
 
 		// NPC corps (IDs 1,000,000 to 1,999,999): EVE Who doesn't track their members.
 		function npcCorp(id) { return id >= 1000000 && id < 2000000; }
+		// A corp or alliance link with a button that opens its org card.
+		function intelBtn(kind, id) {
+			return el("button", { type: "button", className: "tp-orgintel", "data-kind": kind, "data-id": id,
+				title: "Who they are, how they fight, who they fly with and who they shoot", text: "intel" });
+		}
+		function orgLink(kind, o, withLogo) {
+			if (!o) { return null; }
+			return el("span", { className: "tp-org" }, [
+				withLogo ? img(kind === "alliance" ? "alliances" : "corporations", o.id, 32, "") : null,
+				zk(kind, o.id, o.name || "?"),
+				kind === "corporation" && npcCorp(o.id) ? null : intelBtn(kind, o.id)
+			]);
+		}
 		function pilotRow(p) {
 			var ships = el("td", { className: "tp-ships" }, p.ships.map(function(s) {
 				return el("span", { className: "tp-ship", title: s.name }, [img("types", s.id, 32, s.name), s.name]);
 			}));
 			var org = el("td", {}, [
-				p.corporation ? zk("corporation", p.corporation.id, p.corporation.name || "?") : null,
+				orgLink("corporation", p.corporation),
 				p.corporation && !npcCorp(p.corporation.id) ? el("button", { type: "button", className: "tp-orgbtn", "data-corp": p.corporation.id, "data-alliance": p.alliance ? p.alliance.id : "",
 					title: "Who's in this corp, and who joined or left it in the last 30 days (EVE Who)", text: "members" }) : null,
 				p.alliance ? el("br") : null,
-				p.alliance ? zk("alliance", p.alliance.id, p.alliance.name || "?") : null
+				orgLink("alliance", p.alliance)
 			]);
 			var tr = el("tr", { "data-id": p.id }, [
 				el("td", { className: "tp-pilot" }, [img("characters", p.id, 64, ""), zk("character", p.id, p.name), el("div", { className: "tp-tags" }), warBadges(p)]),
@@ -183,11 +200,270 @@ window.tpIntel = (function() {
 				cell.appendChild(el("div", { className: "tp-org" + (other ? " tp-other" : ""), title: x.o.kills + " of " + prof.sample.kills + " recent kills" + (other ? ": not the pilot's current " + (x.kind === "alliance" ? "alliance" : "corp") + ", possible alt or friends" : "") }, [
 					img(x.kind === "alliance" ? "alliances" : "corporations", x.o.id, 32, ""),
 					zk(x.kind, x.o.id, x.o.name || "?"),
-					el("span", { className: "tp-muted", text: " " + Math.round(x.o.share * 100) + "%" })
+					el("span", { className: "tp-muted", text: " " + Math.round(x.o.share * 100) + "%" }),
+					intelBtn(x.kind, x.o.id)
 				]));
 			});
 			if (prof.avgFleet) { cell.title = "Average " + prof.avgFleet + " attackers on their kills"; }
 		}
+
+		// --- Structures (D-Scan / overview) and who owns them ---
+
+		// The system a paste is from: typed in the System box, else the
+		// scout's location (chain map), else the system being viewed.
+		function autoSystem() {
+			var hooks = window.tpIntelHooks, pin = hooks && hooks.start ? hooks.start() : null;
+			if (pin && pin.context && pin.context.systemID) { return { id: pin.context.systemID, name: pin.context.systemName }; }
+			if (typeof window.viewingSystemID !== "undefined" && window.viewingSystemID) { return { id: window.viewingSystemID, name: window.viewingSystem || "" }; }
+			return null;
+		}
+		function refreshSystemHint() {
+			if (!systemIn) { return; }
+			var a = autoSystem();
+			systemIn.placeholder = a && a.name ? a.name : "";
+		}
+		refreshSystemHint();
+		if (systemIn) { systemIn.addEventListener("focus", refreshSystemHint); }
+
+		function ago(t) { return t ? when(t) : ""; }
+		function typeCell(t) {
+			return el("td", { className: "tp-ships" }, [el("span", { className: "tp-ship", title: t.group || "" }, [img("types", t.id, 32, t.name), t.name])]);
+		}
+		function ownerCell(td, corp, alliance) {
+			td.textContent = "";
+			if (corp) { td.appendChild(orgLink("corporation", corp, true)); }
+			if (corp && alliance) { td.appendChild(el("br")); }
+			if (alliance) { td.appendChild(orgLink("alliance", alliance, true)); }
+		}
+		function evidenceText(o, pastedTypeID) {
+			var bits = [];
+			if (pastedTypeID && o.type.id !== pastedTypeID) { bits.push("their " + (o.type.name || "structure")); }
+			if (o.shot) { bits.push("shot at ships " + o.shot + "×"); }
+			if (o.lost) { bits.push(o.lost === 1 ? "one destroyed" : o.lost + " destroyed"); }
+			return bits.join(", ") + ", last " + ago(o.last);
+		}
+		function mailLink(o, text) {
+			return el("a", { href: "https://zkillboard.com/kill/" + o.killmailID + "/", target: "_blank", rel: "noopener noreferrer", text: text });
+		}
+
+		var structRows = [];
+		function showStructures(list) {
+			var body = structs.querySelector("tbody");
+			body.textContent = "";
+			structRows = list.map(function(s) {
+				var owner = el("td"), seen = el("td", { className: "tp-muted" });
+				if (s.corporation || s.alliance) {
+					ownerCell(owner, s.corporation, s.alliance);
+					seen.textContent = "in the paste";
+				} else if (s.tickers && (s.tickers.corporation || s.tickers.alliance)) {
+					owner.appendChild(el("span", { text: (s.tickers.corporation ? "[" + s.tickers.corporation + "] " : "") + (s.tickers.alliance ? "<" + s.tickers.alliance + ">" : "") }));
+					seen.textContent = "ticker in the paste";
+				} else {
+					owner.appendChild(el("span", { className: "tp-muted", text: "…" }));
+				}
+				var tr = el("tr", {}, [typeCell(s.type), el("td", { text: s.name + (s.count > 1 ? " ×" + s.count : "") }), owner, seen]);
+				body.appendChild(tr);
+				return { s: s, owner: owner, seen: seen, known: !!(s.corporation || s.alliance) };
+			});
+			structs.classList.toggle("hidden", !list.length);
+		}
+
+		// Owners from the system's killmails, matched to pasted structures by
+		// type, else by family: a citadel often shows up on killmails as its
+		// weapon or fighters, a POS as its guns. Newest evidence first.
+		function fillOwners(d) {
+			structRows.forEach(function(r) {
+				var exact = d.owners.filter(function(o) { return o.type.id === r.s.type.id; });
+				var fam = r.s.type.family ? d.owners.filter(function(o) { return o.type.id !== r.s.type.id && o.type.family === r.s.type.family; }) : [];
+				var cands = exact.concat(fam).sort(function(a, b) { return b.last - a.last; });
+				if (r.known) {
+					var same = cands.filter(function(o) { return r.s.corporation && o.corporation && o.corporation.id === r.s.corporation.id; })[0];
+					if (same) { r.seen.textContent = "in the paste; " + evidenceText(same, r.s.type.id); }
+					return;
+				}
+				if (!cands.length) {
+					r.owner.textContent = "";
+					r.owner.appendChild(el("span", { className: "tp-muted", text: "unknown" }));
+					r.seen.textContent = "not on the last " + d.sample.mails + " killmails here";
+					return;
+				}
+				var best = cands[0];
+				ownerCell(r.owner, best.corporation, best.alliance);
+				r.seen.textContent = "";
+				r.seen.appendChild(mailLink(best, evidenceText(best, r.s.type.id)));
+				// The newest sighting is its death: what's on scan now may be a newer one, or someone else's.
+				if (best.lost && !best.shot) { r.seen.appendChild(el("span", { className: "tp-warn", text: " (may be a replacement)" })); }
+				if (cands.length > 1) {
+					r.seen.appendChild(el("div", { text: "Also seen: " + cands.slice(1, 4).map(function(o) {
+						return ((o.alliance && o.alliance.name) || (o.corporation && o.corporation.name) || "?") + " " + ago(o.last);
+					}).join(", ") }));
+				}
+			});
+		}
+
+		function showResidents(d) {
+			residentsBox.textContent = "";
+			var span = d.sample.from ? " since " + new Date(d.sample.from * 1000).toISOString().slice(0, 10) : "";
+			residentsBox.appendChild(el("div", { className: "tp-muted" }, [
+				"From the last " + d.sample.mails + " killmails in " + ((d.system && d.system.name) || "this system") + span + " (",
+				el("a", { href: "https://zkillboard.com/system/" + d.system.id + "/", target: "_blank", rel: "noopener noreferrer", text: "zKillboard" }), ")"
+			]));
+			if (d.residents.length) {
+				residentsBox.appendChild(el("div", {}, [el("b", { text: "Active here: " })].concat(d.residents.map(function(x) {
+					return el("span", { className: "tp-resident", title: x.kills + " kills, " + x.losses + " losses, last " + ago(x.last) }, [
+						orgLink(x.kind, x, true), el("span", { className: "tp-muted", text: " " + x.kills + "/" + x.losses + " " + ago(x.last) })
+					]);
+				}))));
+			} else {
+				residentsBox.appendChild(el("div", { className: "tp-muted", text: "No player kills or losses here on zKillboard." }));
+			}
+			// Owners not already shown against a pasted structure.
+			var pastedTypes = {}, pastedFamilies = {};
+			structRows.forEach(function(r) { pastedTypes[r.s.type.id] = true; if (r.s.type.family) { pastedFamilies[r.s.type.family] = true; } });
+			var others = d.owners.filter(function(o) { return !pastedTypes[o.type.id] && !(o.type.family && pastedFamilies[o.type.family]); }).slice(0, 8);
+			if (others.length) {
+				residentsBox.appendChild(el("div", {}, [el("b", { text: "Also on killmails here: " })].concat(others.map(function(o) {
+					return el("span", { className: "tp-resident" }, [o.type.name || "?", " ", orgLink(o.alliance ? "alliance" : "corporation", o.alliance || o.corporation, false), " ", mailLink(o, evidenceText(o))]);
+				}))));
+			}
+			residentsBox.classList.remove("hidden");
+		}
+
+		function lookUpStructures(data, mine) {
+			residentsBox.classList.add("hidden");
+			if (!data.structures.length) { return Promise.resolve(); }
+			if (!data.system) {
+				residentsBox.textContent = data.systemAsked ? "Couldn't find a system called " + data.systemAsked + "." : "Type the system in the System box to find owners from its killmails.";
+				residentsBox.classList.remove("hidden");
+				structRows.forEach(function(r) { if (!r.known) { r.owner.textContent = "?"; } });
+				return Promise.resolve();
+			}
+			return T.json("intel_api.php?action=structures&system=" + data.system.id).then(function(d) {
+				if (mine !== run) { return; }
+				fillOwners(d);
+				showResidents(d);
+			}, function(err) {
+				if (mine !== run) { return; }
+				structRows.forEach(function(r) { if (!r.known) { r.owner.textContent = "?"; } });
+				residentsBox.textContent = "Couldn't read killmails for " + data.system.name + ": " + err.message;
+				residentsBox.classList.remove("hidden");
+			});
+		}
+
+		// --- Org card: one corp or alliance ---
+
+		var orgInfoCache = {};
+		function orgCardBody(d) {
+			var o = d.org, s = d.stats, a = d.associates, kind = o.kind;
+			var card = el("div", { className: "tp-card" });
+			var head = [img(kind === "alliance" ? "alliances" : "corporations", o.id, 64, ""),
+				el("b", { text: o.name + (o.ticker ? " [" + o.ticker + "]" : "") }), " ", zk(kind, o.id, "zKillboard"),
+				" ", el("a", { href: "https://evewho.com/" + (kind === "alliance" ? "alliance" : "corporation") + "/" + o.id, target: "_blank", rel: "noopener noreferrer", text: "EVE Who" })];
+			if (d.war) { head.push(" ", el("span", { className: "tp-tag tp-tag-" + (d.war.live ? "bad" : "warn"), text: d.war.live ? "War target" : "War soon", title: "At war with your corp or alliance (war " + d.war.id + ")" })); }
+			card.appendChild(el("div", { className: "tp-card-head" }, head.concat([
+				el("button", { type: "button", className: "tp-card-close", title: "Close", text: "×" })
+			])));
+
+			var facts = [];
+			if (kind === "corporation") {
+				if (o.alliance) { facts.push(el("span", {}, ["in ", orgLink("alliance", o.alliance, false)])); }
+				if (o.members !== null) { facts.push(o.members.toLocaleString() + " members"); }
+				if (o.ceo) { facts.push(el("span", {}, ["CEO ", zk("character", o.ceo.id, o.ceo.name || "?")])); }
+				if (o.warEligible === false) { facts.push("not war eligible"); }
+			} else {
+				facts.push(o.corpCount + (o.corpCount === 1 ? " corp" : " corps"));
+				if (o.executor) { facts.push(el("span", {}, ["executor ", orgLink("corporation", o.executor, false)])); }
+			}
+			if (o.founded) { facts.push("founded " + o.founded); }
+			card.appendChild(el("div", {}, joinBits(facts)));
+
+			if (o.npc) { card.appendChild(el("div", { className: "tp-muted", text: "NPC corporation: no killboard or member intel." })); return card; }
+			if (s && s.known) {
+				card.appendChild(el("div", {}, joinBits([
+					el("span", { className: dangerClass(s.danger), text: s.danger + "% danger" }),
+					s.gang + "% gang" + (s.avgGang ? " (avg " + s.avgGang + ")" : ""),
+					s.kills.toLocaleString() + " kills / " + s.losses.toLocaleString() + " losses",
+					el("span", { className: s.recentKills ? "tp-warn" : "tp-muted", text: s.recentKills + " kills by " + s.activePilots + " pilots in 7 days" })
+				])));
+				listRow(card, "Top pilots this week", s.topPilots, function(p) { return el("span", {}, [zk("character", p.id, p.name || "?"), " ×" + p.kills]); });
+				listRow(card, "Hunts in", s.topSystems, function(x) {
+					return el("span", { title: x.region }, [el("a", { href: "https://zkillboard.com/system/" + x.id + "/", target: "_blank", rel: "noopener noreferrer", text: x.name || "?" }),
+						(x.security !== null ? " " + x.security.toFixed(1) : "") + " ×" + x.kills]);
+				});
+				listRow(card, "Flies", s.topShips, function(x) { return el("span", { className: "tp-ship", title: x.name }, [img("types", x.id, 32, x.name), x.name + " ×" + x.kills]); });
+			} else if (s) {
+				card.appendChild(el("div", { className: "tp-muted", text: "No kills or losses on zKillboard." }));
+			}
+			if (a && a.sample) {
+				listRow(card, "Flies with (" + a.sample + " recent kills" + (a.avgFleet ? ", avg " + a.avgFleet + " on a kill" : "") + ")", a.flyWith, function(x) {
+					return el("span", { title: x.kills + " of " + a.sample + " recent kills" }, [orgLink(x.kind, x, true), " " + Math.round(x.share * 100) + "%"]);
+				}, "solo or only their own");
+				listRow(card, "Shoots", a.targets, function(x) { return el("span", {}, [orgLink(x.kind, x, false), " ×" + x.kills]); });
+			}
+			if (kind === "corporation" && o.history && o.history.length) {
+				listRow(card, "Earlier alliances", o.history, function(x) { return el("span", {}, [orgLink("alliance", x, false), x.since ? " (" + x.since + ")" : ""]); });
+			}
+			if (kind === "alliance" && o.corporations && o.corporations.length) {
+				listRow(card, "Member corps" + (o.corpCount > o.corporations.length ? " (first " + o.corporations.length + ")" : ""), o.corporations, function(x) { return orgLink("corporation", x, false); });
+			}
+			if (d.zkError) { card.appendChild(el("div", { className: "tp-muted", text: "zKillboard: " + d.zkError })); }
+			if (kind === "corporation") {
+				var who = el("div", { className: "tp-org-detail" });
+				card.appendChild(el("div", {}, [el("button", { type: "button", className: "tp-orgbtn tp-card-evewho", "data-corp": o.id, "data-alliance": o.alliance ? o.alliance.id : "",
+					text: "members, joins and departures (EVE Who)" })]));
+				card.appendChild(who);
+			}
+			return card;
+		}
+		function joinBits(bits) {
+			var out = [];
+			bits.forEach(function(b, i) { if (i) { out.push(" · "); } out.push(b); });
+			return out;
+		}
+		function listRow(card, label, items, render, empty) {
+			if (!items || !items.length) {
+				if (empty) { card.appendChild(el("div", {}, [el("b", { text: label + ": " }), el("span", { className: "tp-muted", text: empty })])); }
+				return;
+			}
+			var bits = [el("b", { text: label + ": " })];
+			items.forEach(function(x, i) { if (i) { bits.push(", "); } bits.push(render(x)); });
+			card.appendChild(el("div", {}, bits));
+		}
+		function openOrg(kind, id) {
+			var key = kind + ":" + id;
+			orgCard.textContent = "";
+			orgCard.appendChild(el("div", { className: "tp-card tp-muted", text: "Looking up " + kind + "…" }));
+			orgCard.classList.remove("hidden");
+			orgCard.scrollIntoView && orgCard.scrollIntoView({ block: "nearest" });
+			orgInfoCache[key] = orgInfoCache[key] || T.json("intel_api.php?action=orginfo&kind=" + kind + "&id=" + id);
+			orgInfoCache[key].then(function(d) {
+				if (orgCard.getAttribute("data-key") !== key) { return; }
+				orgCard.textContent = "";
+				orgCard.appendChild(orgCardBody(d));
+			}, function(err) {
+				delete orgInfoCache[key];
+				if (orgCard.getAttribute("data-key") !== key) { return; }
+				orgCard.textContent = "";
+				orgCard.appendChild(el("div", { className: "tp-card tp-muted", text: "Couldn't look that up: " + err.message }));
+			});
+			orgCard.setAttribute("data-key", key);
+		}
+		root.addEventListener("click", function(e) {
+			var t = e.target;
+			var btn = t.closest && t.closest(".tp-orgintel");
+			if (btn) { e.preventDefault(); openOrg(btn.getAttribute("data-kind"), btn.getAttribute("data-id")); return; }
+			if (t.closest && t.closest(".tp-card-close")) { orgCard.classList.add("hidden"); orgCard.removeAttribute("data-key"); return; }
+			var who = t.closest && t.closest(".tp-card-evewho");
+			if (who) {
+				var box = who.parentNode.nextElementSibling, corp = who.getAttribute("data-corp"), alliance = who.getAttribute("data-alliance");
+				if (box.childNodes.length) { box.textContent = ""; return; }
+				box.textContent = "Asking EVE Who…";
+				var key = corp + ":" + alliance;
+				orgCache[key] = orgCache[key] || T.json("intel_api.php?action=org&corp=" + corp + (alliance ? "&alliance=" + alliance : ""));
+				orgCache[key].then(function(d) { box.textContent = ""; box.appendChild(orgDetail(d)); },
+					function(err) { delete orgCache[key]; box.textContent = "EVE Who didn't answer: " + err.message; });
+			}
+		});
 
 		function sortValue(row, k) {
 			var s = row.stats;
@@ -225,6 +501,8 @@ window.tpIntel = (function() {
 		// Rows from pilots with known stats/profile, no requests.
 		function showRows(pilots) {
 			run++;
+			showStructures([]);
+			residentsBox.classList.add("hidden");
 			tbody.textContent = "";
 			rows = pilots.map(function(p) {
 				var r = { p: p, tr: pilotRow(p), stats: null };
@@ -247,12 +525,20 @@ window.tpIntel = (function() {
 			var pinNote = pin && pin.note ? " " + pin.note : "";
 			status.textContent = "Resolving names…";
 			go.disabled = true;
-			T.json("intel_api.php?action=resolve", { text: text }).then(function(data) {
+			var typed = systemIn ? systemIn.value.trim() : "", auto = typed ? null : autoSystem();
+			T.json("intel_api.php?action=resolve", { text: text, system: typed || (auto ? String(auto.id) : "") }).then(function(data) {
 				if (mine !== run) { return; }
 				tbody.textContent = "";
 				rows = data.pilots.map(function(p) { var r = { p: p, tr: pilotRow(p), stats: null }; tbody.appendChild(r.tr); return r; });
 				table.classList.toggle("hidden", !rows.length);
-				if (!rows.length) { status.textContent = "No pilot names found in that paste."; return; }
+				showStructures(data.structures || []);
+				var owners = lookUpStructures(data, mine);
+				if (!rows.length) {
+					if (!data.structures.length) { status.textContent = "No pilots or structures found in that paste."; return; }
+					var n = data.structures.length + (data.structures.length === 1 ? " structure" : " structures");
+					status.textContent = n + (data.system ? ". Reading killmails in " + data.system.name + "…" : ".");
+					return owners.then(function() { if (mine === run) { status.textContent = n + (data.system ? " in " + data.system.name : "") + "."; } });
+				}
 				publish(ctx);
 				var note = data.pilots.length >= data.max ? " (first " + data.max + " only)" : "";
 				var done = 0;

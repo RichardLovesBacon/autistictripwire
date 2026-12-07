@@ -57,3 +57,15 @@
 .gridWidget .tp-orgbtn { margin-left: 4px; padding: 0 4px; font-size: 10px; line-height: 14px; border: 1px solid currentColor; border-radius: 2px; background: none; color: var(--n-600, #888); cursor: pointer; }
 .gridWidget .tp-org-detail { padding: 4px 6px; font-size: 11px; line-height: 16px; white-space: normal; }
 .gridWidget .tp-org-detail > div + div { margin-top: 2px; }
+
+/* Structures, "active here" and the org card (intel.js) */
+.gridWidget .tp-orgintel { margin-left: 4px; padding: 0 4px; font-size: 10px; line-height: 14px; border: 1px solid currentColor; border-radius: 2px; background: none; color: var(--n-600, #888); cursor: pointer; }
+.gridWidget .tp-tool .tp-orgintel:hover { background: none; color: var(--n-880); }
+.gridWidget .tp-intel-system { background: var(--n-050); color: var(--n-800); border: 1px solid var(--n-300); padding: 1px 4px; font: inherit; }
+.gridWidget .tp-intel-structs { margin-bottom: 4px; }
+.gridWidget .tp-intel-residents { margin: 0 0 6px; line-height: 20px; }
+.gridWidget .tp-resident { display: inline-block; margin-right: 8px; white-space: nowrap; }
+.gridWidget .tp-card { position: relative; background: var(--n-020); border: 1px solid var(--n-300); padding: 4px 6px; margin: 0 0 6px; line-height: 18px; }
+.gridWidget .tp-card-head b { font-size: 12px; }
+.gridWidget .tp-tool .tp-card-close { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: none; border: 0; color: var(--n-600); font-size: 14px; }
+.gridWidget .tp-tool .tp-card-close:hover { color: var(--n-880); }

@@ -146,5 +146,121 @@ check(count($clean[0]['profile']['tags']) === 1 && $clean[0]['profile']['tags'][
 check($clean[0]['profile']['flyWith']['alliances'][0]['share'] === 1.0 && $clean[0]['profile']['flyWith']['corporations'] === array() && $clean[0]['profile']['avgFleet'] === 3.3, 'pin: flies-with clamped');
 check(tp_intel_clean_pin('nope') === array() && count(tp_intel_clean_pin(array_fill(0, 150, array('id' => 1)))) === TP_INTEL_MAX_PILOTS, 'pin: bad input and cap');
 
+// ---- Structures from D-Scan and the overview ----
+$ti = array(
+	35833 => array('name' => 'Fortizar', 'groupID' => 1657, 'group' => 'Citadel', 'categoryID' => 65),
+	35832 => array('name' => 'Astrahus', 'groupID' => 1657, 'group' => 'Citadel', 'categoryID' => 65),
+	587 => array('name' => 'Rifter', 'groupID' => 25, 'group' => 'Frigate', 'categoryID' => 6),
+	2233 => array('name' => 'Customs Office', 'groupID' => 1025, 'group' => 'Orbital Infrastructure', 'categoryID' => 46),
+	16213 => array('name' => 'Caldari Control Tower', 'groupID' => 365, 'group' => 'Control Tower', 'categoryID' => 23),
+	16694 => array('name' => 'Small Railgun Battery', 'groupID' => 430, 'group' => 'Hybrid Sentry', 'categoryID' => 23),
+);
+$res = array(
+	'inventory_types' => array('fortizar' => r(35833, 'Fortizar'), 'astrahus' => r(35832, 'Astrahus'), 'rifter' => r(587, 'Rifter'), 'customs office' => r(2233, 'Customs Office')),
+	'corporations' => array('some corp' => r(98000001, 'Some Corp')),
+	'alliances' => array('some alliance' => r(99000001, 'Some Alliance')),
+	'characters' => array('fort' => r(5, 'Fort'), 'fortizar' => r(6, 'Fortizar')),
+);
+check(tp_intel_is_structure($ti[35833]) && tp_intel_is_structure($ti[2233]) && tp_intel_is_structure($ti[16213]), 'structures: citadel, customs office, control tower');
+check(tp_intel_structure_family($ti[35833]) === 'upwell' && tp_intel_structure_family(array('name' => 'Standup Einherji I', 'categoryID' => 87)) === 'upwell'
+	&& tp_intel_structure_family(array('name' => 'Standup Multirole Missile Launcher I', 'categoryID' => 66)) === 'upwell', 'structures: citadels, their modules and fighters are one family');
+check(tp_intel_structure_family($ti[16694]) === 'pos' && tp_intel_structure_family($ti[2233]) === 'orbital' && tp_intel_structure_family($ti[587]) === null, 'structures: POS, orbital, ships');
+check(!tp_intel_is_structure($ti[587]) && !tp_intel_is_structure($ti[16694]) && !tp_intel_is_structure(null), 'structures: not ships or POS guns');
+
+$dscan = "35833\tJ123456 - Home\tFortizar\t-\n587\tSome Rifter\tRifter\t1.2 AU\n2233\tCustoms Office (J123456 V)\tCustoms Office\t3.1 AU\n35833\tJ123456 - Home\tFortizar\t-\n";
+$dl = tp_intel_lines($dscan);
+check($dl[0]['typeID'] === 35833 && !isset(tp_intel_lines("12 km\tChribba\tLoki")[0]['typeID']), 'structures: D-Scan lines carry their typeID', json_encode($dl[0]));
+check(tp_intel_pilots($dl, $res + array('characters' => array('rifter' => r(1003, 'Rifter')))) === array(), 'structures: D-Scan lines are never pilots');
+// ESI can't resolve every structure name (it doesn't know "Customs Office"); D-Scan's typeID still works.
+$noCo = $res;
+unset($noCo['inventory_types']['customs office']);
+$s = tp_intel_structures($dl, $noCo, $ti);
+check(count($s) === 2 && $s[1]['type']['id'] === 2233 && $s[1]['type']['name'] === 'Customs Office', 'structures: D-Scan type from its ID', json_encode($s));
+$s = tp_intel_structures($dl, $res, $ti);
+check(count($s) === 2, 'structures: dscan finds two, not the Rifter', json_encode($s));
+check($s[0]['type']['id'] === 35833 && $s[0]['name'] === 'J123456 - Home' && $s[0]['count'] === 2 && $s[0]['type']['group'] === 'Citadel' && $s[0]['type']['family'] === 'upwell', 'structures: dscan Fortizar named, counted twice', json_encode($s[0]));
+check($s[1]['type']['id'] === 2233 && $s[1]['name'] === 'Customs Office (J123456 V)', 'structures: customs office keeps its planet name', json_encode($s[1]));
+check($s[0]['corporation'] === null && $s[0]['tickers'] === array('corporation' => null, 'alliance' => null), 'structures: dscan has no owner');
+
+$s = tp_intel_structures(tp_intel_lines("12 km\tKeepstar Name\tAstrahus\tCitadel\tSome Corp\tSome Alliance"), $res, $ti);
+check(count($s) === 1 && $s[0]['name'] === 'Keepstar Name' && $s[0]['corporation']['id'] === 98000001 && $s[0]['alliance']['id'] === 99000001, 'structures: overview owner columns, group column skipped', json_encode($s));
+
+$s = tp_intel_structures(tp_intel_lines("Astrahus\tMy Hole\t[ABC]\t<XYZ>\t25 km"), $res, $ti);
+check(count($s) === 1 && $s[0]['name'] === 'My Hole' && $s[0]['tickers'] === array('corporation' => 'ABC', 'alliance' => 'XYZ') && $s[0]['corporation'] === null, 'structures: overview tickers', json_encode($s));
+
+$s = tp_intel_structures(tp_intel_lines("35832\tA\tAstrahus\t-\n35832\tA\tAstrahus\t-\tSome Corp"), $res, $ti);
+check(count($s) === 1 && $s[0]['count'] === 2 && $s[0]['corporation']['id'] === 98000001, 'structures: owner from a later line of the same structure', json_encode($s));
+
+check(tp_intel_pilots(tp_intel_lines("Fort\tFortizar\t12 km"), $res, 100, array(35833 => true)) === array(), 'structures: a structure line is not a pilot');
+$p = tp_intel_pilots(tp_intel_lines("Fort\tFortizar\t12 km"), $res);
+check(count($p) === 1, 'structures: without skip types it would have been', json_encode($p));
+$p = tp_intel_pilots(tp_intel_lines("Fortizar"), $res, 100, array(35833 => true));
+check(count($p) === 1 && $p[0]['id'] === 6, 'structures: a Local line named like a structure stays a pilot', json_encode($p));
+
+// ---- Structure owners and residents from a system's killmails ----
+$fort = array('corporation_id' => 98000001, 'alliance_id' => 99000001, 'ship_type_id' => 35833, 'damage_done' => 100);
+$mails = array(
+	array('killmail_id' => 101, 'killmail_time' => '2026-11-01T10:00:00Z',
+		'victim' => array('character_id' => 1, 'corporation_id' => 98000002, 'alliance_id' => 99000002, 'ship_type_id' => 587),
+		'attackers' => array($fort,
+			array('character_id' => 2, 'corporation_id' => 98000001, 'alliance_id' => 99000001, 'ship_type_id' => 587),
+			array('character_id' => 4, 'corporation_id' => 98000001, 'alliance_id' => 99000001, 'ship_type_id' => 587),
+			array('corporation_id' => 1000125, 'ship_type_id' => 999))),
+	array('killmail_id' => 102, 'killmail_time' => '2026-11-02T10:00:00Z',
+		'victim' => array('corporation_id' => 98000003, 'ship_type_id' => 35832),
+		'attackers' => array(array('character_id' => 2, 'corporation_id' => 98000001, 'alliance_id' => 99000001, 'ship_type_id' => 587))),
+	array('killmail_id' => 103, 'killmail_time' => '2026-11-03T10:00:00Z',
+		'victim' => array('character_id' => 3, 'corporation_id' => 98000002, 'alliance_id' => 99000002, 'ship_type_id' => 587),
+		'attackers' => array($fort, $fort)),
+	array('killmail_id' => 104, 'killmail_time' => '2026-11-04T10:00:00Z',
+		'victim' => array('character_id' => 5, 'corporation_id' => 1000167, 'ship_type_id' => 587),
+		'attackers' => array(array('corporation_id' => 500021, 'ship_type_id' => 30000))),
+);
+$ev = tp_intel_system_evidence($mails);
+check(count($ev['sightings']) === 2, 'evidence: Fortizar and Astrahus, no NPCs', json_encode($ev['sightings']));
+$f = $ev['sightings'][0];
+check($f['typeID'] === 35833 && $f['corporationID'] === 98000001 && $f['allianceID'] === 99000001 && $f['shot'] === 2 && $f['lost'] === 0, 'evidence: Fortizar shot twice (once per mail)', json_encode($f));
+check($f['last'] === strtotime('2026-11-03T10:00:00Z') && $f['first'] === strtotime('2026-11-01T10:00:00Z') && $f['killmailID'] === 103, 'evidence: newest first, links its newest mail', json_encode($f));
+$a = $ev['sightings'][1];
+check($a['typeID'] === 35832 && $a['corporationID'] === 98000003 && $a['allianceID'] === null && $a['lost'] === 1 && $a['shot'] === 0, 'evidence: Astrahus lost', json_encode($a));
+// Both alliances have two mails; the tie goes to the one seen most recently.
+$r0 = $ev['residents'][0];
+check($r0['kind'] === 'alliance' && $r0['id'] === 99000002 && $r0['losses'] === 2 && $r0['kills'] === 0, 'evidence: victims counted, newest first on a tie', json_encode($ev['residents']));
+$r1 = $ev['residents'][1];
+check($r1['id'] === 99000001 && $r1['kills'] === 2 && $r1['losses'] === 0 && count($ev['residents']) === 2, 'evidence: attackers once per kill, NPC-corp pilot left out', json_encode($ev['residents']));
+check($ev['sample'] === array('mails' => 4, 'from' => strtotime('2026-11-01T10:00:00Z'), 'to' => strtotime('2026-11-04T10:00:00Z')), 'evidence: sample', json_encode($ev['sample']));
+check(tp_intel_system_evidence(array())['sample'] === array('mails' => 0, 'from' => null, 'to' => null), 'evidence: no mails');
+
+// ---- Who a group flies with and shoots ----
+$us = array(array('character_id' => 10, 'corporation_id' => 98000001, 'alliance_id' => 99000001), array('character_id' => 11, 'corporation_id' => 98000001, 'alliance_id' => 99000001));
+$friend = array('character_id' => 20, 'corporation_id' => 98000009);
+$kills = array(
+	array('victim' => array('character_id' => 30, 'corporation_id' => 98000050, 'alliance_id' => 99000005), 'attackers' => array_merge($us, array($friend, $friend))),
+	array('victim' => array('character_id' => 31, 'corporation_id' => 98000050, 'alliance_id' => 99000005), 'attackers' => array_merge($us, array($friend))),
+	array('victim' => array('character_id' => 32, 'corporation_id' => 98000060), 'attackers' => array_merge($us, array(array('corporation_id' => 1000125, 'ship_type_id' => 1)))),
+);
+$as = tp_intel_org_associates($kills, array('corporation' => array(98000001), 'alliance' => array(99000001)));
+check(count($as['flyWith']) === 1 && $as['flyWith'][0] === array('kind' => 'corporation', 'id' => 98000009, 'kills' => 2, 'share' => 0.67), 'associates: friend corp once per kill, own side left out', json_encode($as['flyWith']));
+check($as['targets'][0] === array('kind' => 'alliance', 'id' => 99000005, 'kills' => 2) && $as['targets'][1] === array('kind' => 'corporation', 'id' => 98000060, 'kills' => 1), 'associates: targets by alliance, else corp', json_encode($as['targets']));
+check($as['avgFleet'] === round(10 / 3, 1) && $as['sample'] === 3, 'associates: average fleet and sample', json_encode($as));
+$as = tp_intel_org_associates($kills, array());
+check($as['flyWith'][0]['kind'] === 'alliance' && $as['flyWith'][0]['id'] === 99000001 && $as['flyWith'][0]['kills'] === 3, 'associates: an alliance shows when not excluded', json_encode($as['flyWith']));
+check(tp_intel_org_associates(array(), array())['avgFleet'] === null, 'associates: no kills');
+
+// ---- Corp / alliance zKillboard stats ----
+$os = tp_intel_summarise_org_stats(array('shipsDestroyed' => 10, 'shipsLost' => 5, 'dangerRatio' => 60, 'gangRatio' => 80, 'avgGangSize' => 4.56,
+	'activepvp' => array('characters' => array('count' => 7), 'systems' => array('count' => 3), 'kills' => array('count' => 12)),
+	'topLists' => array(
+		array('type' => 'character', 'values' => array(array('characterID' => 1, 'characterName' => 'A', 'kills' => 3))),
+		array('type' => 'solarSystem', 'values' => array(array('solarSystemID' => 31000005, 'solarSystemName' => 'Thera', 'kills' => 9, 'solarSystemSecurity' => '-0.99', 'regionName' => 'G-R00031'))),
+	)));
+check($os['known'] && $os['kills'] === 10 && $os['danger'] === 60 && $os['recentKills'] === 12, 'org stats: base numbers', json_encode($os));
+check($os['activePilots'] === 7 && $os['activeSystems'] === 3 && $os['avgGang'] === 4.6 && !array_key_exists('secStatus', $os), 'org stats: activity', json_encode($os));
+check($os['topPilots'] === array(array('id' => 1, 'name' => 'A', 'kills' => 3)), 'org stats: top pilots', json_encode($os['topPilots']));
+check($os['topSystems'][0]['id'] === 31000005 && $os['topSystems'][0]['security'] === -1.0 && $os['topSystems'][0]['region'] === 'G-R00031', 'org stats: top systems', json_encode($os['topSystems']));
+$os = tp_intel_summarise_org_stats(null);
+check(!$os['known'] && $os['topPilots'] === array() && $os['avgGang'] === null, 'org stats: empty answer');
+
+
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
