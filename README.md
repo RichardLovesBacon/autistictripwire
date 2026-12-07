@@ -225,7 +225,7 @@ Lowsec and nullsec systems carry a small danger of their own even with no recent
 
 - **Plan**: from your active character's location (or the From box) to the To box.
 - **Sell**: paste your cargo hold once (Ctrl+A, Ctrl+C in the hold, Ctrl+V in the box, it is kept for next time). Blue loot goes to the nearest Sleeper buyer, red loot (Rampancy Data Dumps) to the nearest NPC buyer (CreoDron, DED and empire security stations), and everything else to the hub that pays most on buy orders (Fuzzwork data, as in Price check). A hub within 3% of the best that is quicker to reach wins. Mixed cargo becomes one route with the stops in the quickest order, the hub last.
-- **Resupply**: the quickest safe route to Jita 4-4, Amarr, or whichever of the two is better.
+- **RTB** (return to base): a way home to the active chain tab's system (the one the chain map is drawn from) for every tracked pilot, from wherever each one is. Each pilot gets their own route, and **Set waypoints** sends each ticked pilot theirs. Wormhole hops are listed per pilot; a pilot already home, or with no way home for the Ship setting, is shown as such.
 - **Set waypoints**: sends the route to the characters ticked in the list under the route (tracked characters are ticked to start with; ticks are remembered). Every k-space system on the route becomes a waypoint, so the autopilot can't pick its own path, and a hub route ends at the station. Wormhole hops are listed as "Take ABC-123 in X to Y".
 
 ### Setup guide for Docker  
