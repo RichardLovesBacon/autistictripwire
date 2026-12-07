@@ -23,7 +23,12 @@ function tp_intel_lines($text) {
 			foreach (tp_intel_cell_candidates($cell) as $c) $cells[] = $c;
 		}
 		$cells = array_values(array_unique($cells));
-		if ($cells) $out[] = array('raw' => $line, 'cells' => $cells);
+		if (!$cells) continue;
+		$row = array('raw' => $line, 'cells' => $cells);
+		// D-Scan: "typeID <tab> name <tab> type <tab> distance". No pilots on
+		// these lines; the type comes from the ID, not the name.
+		if (preg_match('/^(\d{1,10})\t[^\t]*\t[^\t]+\t[^\t]*$/', $line, $m)) $row['typeID'] = (int) $m[1];
+		$out[] = $row;
 	}
 	return $out;
 }
@@ -50,12 +55,23 @@ function tp_intel_cell_candidates($cell) {
  * Pair characters with ships using a resolved-names map shaped like
  * tp_esi_ids() returns. Returns list of
  * array('id', 'name', 'ships' => [array('id', 'name')], 'lines' => n).
+ * Lines naming a type in $skipTypes (typeID => true; structures) are not
+ * pilot lines, even when the structure's name happens to be a character's.
  */
-function tp_intel_pilots(array $lines, array $resolved, $max = TP_INTEL_MAX_PILOTS) {
+function tp_intel_pilots(array $lines, array $resolved, $max = TP_INTEL_MAX_PILOTS, array $skipTypes = array()) {
 	$chars = isset($resolved['characters']) ? $resolved['characters'] : array();
 	$types = isset($resolved['inventory_types']) ? $resolved['inventory_types'] : array();
 	$pilots = array();
 	foreach ($lines as $line) {
+		if (isset($line['typeID'])) continue; // D-Scan lists objects, never pilots
+		if ($skipTypes) {
+			// A Local line is one cell: a pilot who shares a structure's name stays a pilot.
+			$single = strpos($line['raw'], "\t") === false;
+			foreach ($line['cells'] as $cell) {
+				$k = mb_strtolower($cell);
+				if (isset($types[$k]) && isset($skipTypes[$types[$k]['id']]) && !($single && isset($chars[$k]))) continue 2;
+			}
+		}
 		$charHits = array();
 		$typeHits = array();
 		$both = array();
@@ -394,6 +410,285 @@ function tp_intel_clean_pin($pilots) {
 			'ships' => $ships, 'corporation' => $ref(isset($p['corporation']) ? $p['corporation'] : null), 'alliance' => $ref(isset($p['alliance']) ? $p['alliance'] : null),
 			'stats' => $stats, 'profile' => $profile, 'war' => $war, 'history' => $history,
 		);
+	}
+	return $out;
+}
+
+// ---------------------------------------------------------------------------
+// Structures from D-Scan and overview pastes, and who owns them.
+//
+// D-Scan lines are "typeID <tab> name <tab> type <tab> distance"; overview
+// lines are whatever columns the player set up, so as with pilots nothing
+// relies on column order. A line is a structure when one of its cells is the
+// exact name of a structure type. Its owner is read from an overview
+// Corporation or Alliance column when the paste has one; otherwise it is
+// worked out from the system's killmails (tp_intel_system_evidence()).
+
+/** NPC corporations have IDs from 1,000,000 to 1,999,999; factions and other NPC owners sit below that. */
+function tp_intel_npc_corp($id) {
+	$id = (int) $id;
+	return $id > 0 && $id < 2000000;
+}
+
+/**
+ * Is this type (an entry of tp_esi_type_info()) a structure worth listing
+ * from a paste? Upwell structures, sovereignty structures, customs offices
+ * and skyhooks, and POS control towers (not every POS module).
+ */
+function tp_intel_is_structure($info) {
+	if (!is_array($info)) return false;
+	$cat = isset($info['categoryID']) ? (int) $info['categoryID'] : 0;
+	$grp = isset($info['groupID']) ? (int) $info['groupID'] : 0;
+	return in_array($cat, array(65, 46, 40), true) || $grp === 365;
+}
+
+/**
+ * Which kind of player-owned thing a type belongs to, so killmail evidence
+ * can be matched to a pasted structure: on killmails a citadel often shows
+ * up as its weapon module or its fighters, and a POS as its guns.
+ * Returns 'upwell', 'pos', 'orbital', 'sov' or null.
+ */
+function tp_intel_structure_family($info) {
+	if (!is_array($info)) return null;
+	$cat = isset($info['categoryID']) ? (int) $info['categoryID'] : 0;
+	$name = isset($info['name']) ? (string) $info['name'] : '';
+	if ($cat === 65 || $cat === 66 || strpos($name, 'Standup ') === 0) return 'upwell';
+	if ($cat === 23) return 'pos';
+	if ($cat === 46) return 'orbital';
+	if ($cat === 40) return 'sov';
+	return null;
+}
+
+/**
+ * Structures in a paste.
+ *   $lines:    tp_intel_lines()
+ *   $resolved: tp_esi_ids() answer (inventory_types, corporations, alliances)
+ *   $typeInfo: typeID => tp_esi_type_info() entry
+ * Returns list of array('type' => {id, name, group}, 'name', 'corporation',
+ * 'alliance', 'tickers' => {corporation, alliance}, 'count'), one per
+ * structure type and name.
+ */
+function tp_intel_structures(array $lines, array $resolved, array $typeInfo) {
+	$types = isset($resolved['inventory_types']) ? $resolved['inventory_types'] : array();
+	$corps = isset($resolved['corporations']) ? $resolved['corporations'] : array();
+	$alliances = isset($resolved['alliances']) ? $resolved['alliances'] : array();
+	$out = array();
+	foreach ($lines as $line) {
+		// The type cell is a whole cell naming a structure type.
+		$raw = array_map(function($c) { return trim(preg_replace('/\s+/u', ' ', $c)); }, explode("\t", $line['raw']));
+		$type = null;
+		$typeCell = null;
+		if (isset($line['typeID'], $typeInfo[$line['typeID']]) && tp_intel_is_structure($typeInfo[$line['typeID']])) {
+			$type = array('id' => $line['typeID'], 'name' => $typeInfo[$line['typeID']]['name']);
+			$typeCell = 2;
+		}
+		if ($type === null) foreach ($raw as $i => $c) {
+			$k = mb_strtolower($c);
+			if (isset($types[$k], $typeInfo[$types[$k]['id']]) && tp_intel_is_structure($typeInfo[$types[$k]['id']])) {
+				$type = $types[$k];
+				$typeCell = $i;
+				break;
+			}
+		}
+		if ($type === null) continue;
+		$info = $typeInfo[$type['id']];
+		$name = '';
+		$corp = null;
+		$alliance = null;
+		$tickers = array('corporation' => null, 'alliance' => null);
+		foreach ($raw as $i => $c) {
+			if ($i === $typeCell || $c === '' || $c === '-') continue;
+			$k = mb_strtolower($c);
+			if (isset($corps[$k]) && !$corp) { $corp = $corps[$k]; continue; }
+			if (isset($alliances[$k]) && !$alliance) { $alliance = $alliances[$k]; continue; }
+			if (preg_match('/^\[([^\]]{1,10})\]$/u', $c, $m)) { $tickers['corporation'] = $m[1]; continue; }
+			if (preg_match('/^<([^>]{1,10})>$/u', $c, $m)) { $tickers['alliance'] = $m[1]; continue; }
+			// Distances, typeIDs and other numbers; the type or group again (Type and Group columns).
+			if (preg_match('/^[-+]?[\d.,\s]+\s*(m|km|au|isk|%|m\/s)?$/iu', $c)) continue;
+			if ($k === mb_strtolower($type['name']) || ($info['group'] !== '' && $k === mb_strtolower($info['group']))) continue;
+			if ($name === '') $name = mb_substr($c, 0, 100);
+		}
+		$key = $type['id'] . '|' . mb_strtolower($name);
+		if (!isset($out[$key])) {
+			$out[$key] = array(
+				'type' => array('id' => (int) $type['id'], 'name' => $type['name'], 'group' => $info['group'], 'family' => tp_intel_structure_family($info)),
+				'name' => $name, 'corporation' => $corp, 'alliance' => $alliance, 'tickers' => $tickers, 'count' => 0,
+			);
+		}
+		$out[$key]['count']++;
+		// A later line may carry the owner columns an earlier one lacked.
+		if (!$out[$key]['corporation'] && $corp) $out[$key]['corporation'] = $corp;
+		if (!$out[$key]['alliance'] && $alliance) $out[$key]['alliance'] = $alliance;
+	}
+	return array_values($out);
+}
+
+/**
+ * Read a system's killmails (newest first, full ESI shape) for:
+ *   sightings: structures and other player-owned things with no pilot
+ *              (citadels, POS guns, deployables) that shot at someone
+ *              ('shot') or died ('lost'), per type and owning corp;
+ *   residents: the alliances (or corps, when they have none) on kills and
+ *              losses there, most active first.
+ * Returns array('sightings' => [...], 'residents' => [...], 'sample' => {mails, from, to}).
+ */
+function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
+	$sightings = array();
+	$residents = array();
+	$from = null;
+	$to = null;
+	$see = function($typeID, $corpID, $allianceID, $how, $t, $kmID) use (&$sightings) {
+		$key = $typeID . ':' . $corpID;
+		if (!isset($sightings[$key])) {
+			$sightings[$key] = array('typeID' => $typeID, 'corporationID' => $corpID, 'allianceID' => $allianceID ?: null, 'shot' => 0, 'lost' => 0, 'last' => $t, 'first' => $t, 'killmailID' => $kmID);
+		}
+		$s = &$sightings[$key];
+		$s[$how]++;
+		if ($t > $s['last']) { $s['last'] = $t; $s['killmailID'] = $kmID; $s['allianceID'] = $allianceID ?: null; }
+		if ($t < $s['first']) $s['first'] = $t;
+	};
+	$org = function($p) {
+		if (!empty($p['alliance_id'])) return array('alliance', (int) $p['alliance_id']);
+		if (!empty($p['corporation_id']) && !tp_intel_npc_corp($p['corporation_id'])) return array('corporation', (int) $p['corporation_id']);
+		return null;
+	};
+	$count = function($o, $field, $t) use (&$residents) {
+		$key = $o[0] . ':' . $o[1];
+		if (!isset($residents[$key])) $residents[$key] = array('kind' => $o[0], 'id' => $o[1], 'kills' => 0, 'losses' => 0, 'last' => $t);
+		$residents[$key][$field]++;
+		if ($t > $residents[$key]['last']) $residents[$key]['last'] = $t;
+	};
+	foreach ($mails as $kmID => $km) {
+		if (!isset($km['victim'], $km['attackers']) || !is_array($km['attackers'])) continue;
+		$t = isset($km['killmail_time']) ? (int) strtotime($km['killmail_time']) : 0;
+		if ($t) { $from = $from === null ? $t : min($from, $t); $to = $to === null ? $t : max($to, $t); }
+		$kmID = isset($km['killmail_id']) ? (int) $km['killmail_id'] : (int) $kmID;
+
+		$v = $km['victim'];
+		$vCorp = isset($v['corporation_id']) ? (int) $v['corporation_id'] : 0;
+		if (empty($v['character_id'])) {
+			if ($vCorp && !tp_intel_npc_corp($vCorp) && !empty($v['ship_type_id'])) $see((int) $v['ship_type_id'], $vCorp, isset($v['alliance_id']) ? (int) $v['alliance_id'] : 0, 'lost', $t, $kmID);
+		} elseif ($o = $org($v)) {
+			$count($o, 'losses', $t);
+		}
+
+		$seenShooter = array();
+		$seenOrg = array();
+		foreach ($km['attackers'] as $a) {
+			$aCorp = isset($a['corporation_id']) ? (int) $a['corporation_id'] : 0;
+			if (empty($a['character_id'])) {
+				if (!$aCorp || tp_intel_npc_corp($aCorp) || empty($a['ship_type_id'])) continue;
+				$key = (int) $a['ship_type_id'] . ':' . $aCorp;
+				if (isset($seenShooter[$key])) continue;
+				$seenShooter[$key] = true;
+				$see((int) $a['ship_type_id'], $aCorp, isset($a['alliance_id']) ? (int) $a['alliance_id'] : 0, 'shot', $t, $kmID);
+			} elseif ($o = $org($a)) {
+				$key = $o[0] . ':' . $o[1];
+				if (isset($seenOrg[$key])) continue;
+				$seenOrg[$key] = true;
+				$count($o, 'kills', $t);
+			}
+		}
+	}
+	$sightings = array_values($sightings);
+	usort($sightings, function($a, $b) { return $b['last'] - $a['last']; });
+	$residents = array_values($residents);
+	usort($residents, function($a, $b) {
+		$d = ($b['kills'] + $b['losses']) - ($a['kills'] + $a['losses']);
+		return $d ?: $b['last'] - $a['last'];
+	});
+	return array(
+		'sightings' => $sightings,
+		'residents' => array_slice($residents, 0, $maxResidents),
+		'sample' => array('mails' => count($mails), 'from' => $from, 'to' => $to),
+	);
+}
+
+/**
+ * Who a corp or alliance flies with and who it shoots, from its recent kills.
+ *   $kills:   killmails the group was on (full ESI shape)
+ *   $exclude: array('corporation' => [ids], 'alliance' => [ids]): the group
+ *             itself (and a corp's own alliance), never counted as company.
+ * Other pilots on the same kills are counted once per kill, by alliance, or
+ * by corp when they have no alliance. Returns array('flyWith' => [{kind, id,
+ * kills, share}], 'targets' => [{kind, id, kills}], 'avgFleet', 'sample').
+ */
+function tp_intel_org_associates(array $kills, array $exclude, $top = 8) {
+	$exCorp = array_flip(array_map('intval', isset($exclude['corporation']) ? $exclude['corporation'] : array()));
+	$exAlliance = array_flip(array_map('intval', isset($exclude['alliance']) ? $exclude['alliance'] : array()));
+	$isUs = function($p) use ($exCorp, $exAlliance) {
+		return (!empty($p['corporation_id']) && isset($exCorp[(int) $p['corporation_id']]))
+			|| (!empty($p['alliance_id']) && isset($exAlliance[(int) $p['alliance_id']]));
+	};
+	$key = function($p) {
+		if (!empty($p['alliance_id'])) return 'alliance:' . (int) $p['alliance_id'];
+		if (!empty($p['corporation_id']) && !tp_intel_npc_corp($p['corporation_id'])) return 'corporation:' . (int) $p['corporation_id'];
+		return null;
+	};
+	$with = array();
+	$targets = array();
+	$attackers = 0;
+	$n = 0;
+	foreach ($kills as $km) {
+		if (!isset($km['attackers'], $km['victim']) || !is_array($km['attackers'])) continue;
+		$n++;
+		$attackers += count($km['attackers']);
+		$seen = array();
+		foreach ($km['attackers'] as $a) {
+			if (empty($a['character_id']) || $isUs($a)) continue;
+			$k = $key($a);
+			if ($k !== null) $seen[$k] = true;
+		}
+		foreach ($seen as $k => $_) $with[$k] = (isset($with[$k]) ? $with[$k] : 0) + 1;
+		if (!$isUs($km['victim']) && ($k = $key($km['victim'])) !== null) $targets[$k] = (isset($targets[$k]) ? $targets[$k] : 0) + 1;
+	}
+	$list = function(array $counts, $withShare) use ($n, $top) {
+		arsort($counts);
+		$out = array();
+		foreach (array_slice($counts, 0, $top, true) as $k => $c) {
+			list($kind, $id) = explode(':', $k);
+			$row = array('kind' => $kind, 'id' => (int) $id, 'kills' => $c);
+			if ($withShare) $row['share'] = $n ? round($c / $n, 2) : 0;
+			$out[] = $row;
+		}
+		return $out;
+	};
+	return array(
+		'flyWith' => $list($with, true),
+		'targets' => $list($targets, false),
+		'avgFleet' => $n ? round($attackers / $n, 1) : null,
+		'sample' => $n,
+	);
+}
+
+/**
+ * The parts of a zKillboard /api/stats/corporationID|allianceID/ answer the
+ * org card shows: the pilot summary's numbers plus active pilots and the
+ * week's top pilots and systems.
+ */
+function tp_intel_summarise_org_stats($stats) {
+	$s = is_array($stats) ? $stats : array();
+	$out = tp_intel_summarise_stats($s);
+	unset($out['secStatus']);
+	$out['activePilots'] = isset($s['activepvp']['characters']['count']) ? (int) $s['activepvp']['characters']['count'] : 0;
+	$out['activeSystems'] = isset($s['activepvp']['systems']['count']) ? (int) $s['activepvp']['systems']['count'] : 0;
+	$out['avgGang'] = isset($s['avgGangSize']) && is_numeric($s['avgGangSize']) ? round((float) $s['avgGangSize'], 1) : null;
+	$out['topPilots'] = array();
+	$out['topSystems'] = array();
+	foreach (isset($s['topLists']) && is_array($s['topLists']) ? $s['topLists'] : array() as $list) {
+		if (!isset($list['type']) || empty($list['values']) || !is_array($list['values'])) continue;
+		foreach (array_slice($list['values'], 0, 5) as $v) {
+			if ($list['type'] === 'character' && isset($v['characterID'])) {
+				$out['topPilots'][] = array('id' => (int) $v['characterID'], 'name' => isset($v['characterName']) ? (string) $v['characterName'] : '', 'kills' => isset($v['kills']) ? (int) $v['kills'] : 0);
+			} elseif ($list['type'] === 'solarSystem' && isset($v['solarSystemID'])) {
+				$out['topSystems'][] = array(
+					'id' => (int) $v['solarSystemID'], 'name' => isset($v['solarSystemName']) ? (string) $v['solarSystemName'] : '',
+					'kills' => isset($v['kills']) ? (int) $v['kills'] : 0,
+					'security' => isset($v['solarSystemSecurity']) && is_numeric($v['solarSystemSecurity']) ? round((float) $v['solarSystemSecurity'], 1) : null,
+					'region' => isset($v['regionName']) ? (string) $v['regionName'] : '',
+				);
+			}
+		}
 	}
 	return $out;
 }

@@ -219,6 +219,7 @@ tripwire.pasteSignatures = function() {
             var success = function(data) {
                 if (data.resultSet && data.resultSet[0].result == true) {
                     $("#undo").removeClass("disabled");
+                    sortSigTableByID();
 
                     if (data.results) {
                         if (viewingSystemID in tripwire.signatures.undo) {

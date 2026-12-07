@@ -43,22 +43,6 @@
 #fleetWidget .fleet-chip-x:hover { color: var(--data-danger); }
 #fleetWidget .fleet-chip-placeholder { background: none; border-style: dashed; min-width: 4em; }
 
-/* Fleet members on the chain map */
-#chainMap .node-fleet {
-	display: inline-block;
-	min-width: 14px;
-	padding: 0 3px;
-	margin-right: 3px;
-	border-radius: 3px;
-	font-size: 10px;
-	line-height: 14px;
-	font-weight: bold;
-	text-align: center;
-	color: #fff;
-	background: var(--data-info);
-	cursor: default;
-}
-#chainMap .node-fleet::before { content: "\2691\00a0"; font-weight: normal; }
 
 /* Composition and doctrine */
 #fleetWidget .fleet-comp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0; }

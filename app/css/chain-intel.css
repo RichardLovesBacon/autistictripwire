@@ -1,23 +1,5 @@
-/* Intel badges on chain map systems (app/js/chain-intel.js). */
-#chainMap .node-intel {
-	display: inline-block;
-	min-width: 14px;
-	padding: 0 3px;
-	margin-right: 3px;
-	border-radius: 7px;
-	font-size: 10px;
-	line-height: 14px;
-	font-weight: bold;
-	text-align: center;
-	cursor: pointer;
-	color: var(--n-000);
-	vertical-align: top;
-}
-#chainMap .node-intel.intel-danger  { background: var(--data-danger); }
-#chainMap .node-intel.intel-caution { background: var(--data-warn); }
-#chainMap .node-intel.intel-target  { background: var(--data-good); }
-#chainMap .node-intel.stale { opacity: .5; }
+/* Intel levels in tooltips (app/js/chain-intel.js). The badge itself is the
+   shared status chip (node-status.css). */
 .intel-danger  { color: var(--data-danger); }
 .intel-caution { color: var(--data-warn); }
 .intel-target  { color: var(--data-good); }
-#chainMap .node-intel.intel-danger, #chainMap .node-intel.intel-caution, #chainMap .node-intel.intel-target { color: var(--n-000); }

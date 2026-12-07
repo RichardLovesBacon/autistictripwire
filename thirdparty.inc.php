@@ -279,6 +279,16 @@ function tp_esi_killmails(array $refs) {
 
 /** typeID => group name (e.g. "Heavy Interdiction Cruiser"), from ESI, cached 30 days. */
 function tp_esi_type_groups(array $typeIDs) {
+	$out = array();
+	foreach (tp_esi_type_info($typeIDs) as $t => $info) if ($info['group'] !== '') $out[$t] = $info['group'];
+	return $out;
+}
+
+/**
+ * typeID => array('name', 'groupID', 'group', 'categoryID') from ESI, cached 30 days.
+ * Types ESI doesn't answer for are left out.
+ */
+function tp_esi_type_info(array $typeIDs) {
 	$h = array('X-Compatibility-Date: ' . TP_ESI_COMPAT_DATE);
 	$typeURLs = array();
 	foreach (array_unique(array_map('intval', $typeIDs)) as $t) if ($t > 0) $typeURLs[$t] = 'https://esi.evetech.net/universe/types/' . $t . '/';
@@ -289,6 +299,38 @@ function tp_esi_type_groups(array $typeIDs) {
 	foreach (array_unique($groupOf) as $g) $groupURLs[$g] = 'https://esi.evetech.net/universe/groups/' . $g . '/';
 	$groups = tp_http_many(array_values($groupURLs), 30 * 86400, $h);
 	$out = array();
-	foreach ($groupOf as $t => $g) if (isset($groups[$groupURLs[$g]]['name'])) $out[$t] = $groups[$groupURLs[$g]]['name'];
+	foreach ($groupOf as $t => $g) {
+		$grp = isset($groups[$groupURLs[$g]]) ? $groups[$groupURLs[$g]] : array();
+		$out[$t] = array(
+			'name' => isset($types[$typeURLs[$t]]['name']) ? (string) $types[$typeURLs[$t]]['name'] : '',
+			'groupID' => $g,
+			'group' => isset($grp['name']) ? (string) $grp['name'] : '',
+			'categoryID' => isset($grp['category_id']) ? (int) $grp['category_id'] : 0,
+		);
+	}
 	return $out;
+}
+
+/**
+ * Full killmails from a zKillboard list answer, newest first, at most $n.
+ * zKillboard sends whole killmails today; if it ever sends only
+ * killmail_id + zkb.hash again, the mails are read from ESI instead.
+ * Each mail keeps its zkb block.
+ */
+function tp_zkill_mails($list, $n) {
+	if (!is_array($list)) return array();
+	$byID = array();
+	foreach ($list as $row) if (is_array($row) && isset($row['killmail_id'])) $byID[(int) $row['killmail_id']] = $row;
+	krsort($byID); // killmail IDs rise with time
+	$byID = array_slice($byID, 0, $n, true);
+	$refs = array();
+	foreach ($byID as $id => $row) {
+		if (!isset($row['attackers']) && isset($row['zkb']['hash'])) $refs[] = array($id, $row['zkb']['hash']);
+	}
+	if ($refs) {
+		foreach (tp_esi_killmails($refs) as $id => $km) {
+			$byID[$id] = $km + array('zkb' => isset($byID[$id]['zkb']) ? $byID[$id]['zkb'] : array());
+		}
+	}
+	return array_filter($byID, function($km) { return isset($km['attackers'], $km['victim']); });
 }

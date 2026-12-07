@@ -358,18 +358,11 @@ tripwire.fleet = (function() {
 	}
 
 	function renderMap() {
-		if (typeof document === "undefined" || typeof $ === "undefined") { return; }
-		$("#chainMap .node-fleet").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } }).remove();
+		if (!tripwire.nodeStatus) { return; }
 		var all = bySystem(data && data.fleets);
-		if (!Object.keys(all).length) { return; }
-		$("#chainMap [data-nodeid]").each(function() {
-			var id = this.getAttribute("data-nodeid"), list = all[id];
-			if (!list) { return; }
-			var $b = $("<span class='node-fleet'></span>").attr("data-tooltip", mapTooltip(list)).text(list.length);
-			var $icons = $(this).find(".nodeIcons > div").last();
-			($icons.length ? $icons : $(this)).prepend($b);
-			if (typeof Tooltips !== "undefined") { Tooltips.attach($b); }
-		});
+		tripwire.nodeStatus.set("fleet", Object.keys(all).map(function(id) {
+			return { nodeid: id, level: "info", label: "\u2691" + all[id].length, tooltip: mapTooltip(all[id]) };
+		}));
 	}
 
 	// Templates ----------------------------------------------------------------
@@ -750,7 +743,6 @@ tripwire.fleet = (function() {
 			renderLive();
 		});
 
-		$(document).on("click", "#chainMap .node-fleet", function(e) { e.stopPropagation(); });
 		document.addEventListener("visibilitychange", function() { if (!document.hidden) { poll(); } });
 		$(function() { setTimeout(function() { poll(); loadTemplates(); }, 2500); });
 	}
