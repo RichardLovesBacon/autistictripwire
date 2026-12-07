@@ -427,12 +427,7 @@ $system = $_REQUEST['system'] ?? '';
 							<button type="button" class="route-plan" data-tooltip="Plan a route to this system through gates, chain holes and Thera/Turnur">Plan</button>
 							<button type="button" class="route-sell" data-tooltip="Route to where your cargo sells: blue loot, red loot and the best-paying hub">Sell</button>
 							<a href="#" class="route-cargo-toggle" data-tooltip="Show or change the cargo paste">cargo</a>
-							<button type="button" class="route-resupply" data-tooltip="Fastest safe route to a trade hub">Resupply</button>
-							<select class="route-hub" aria-label="Resupply hub">
-								<option value="either">Jita or Amarr</option>
-								<option value="jita">Jita 4-4</option>
-								<option value="amarr">Amarr</option>
-							</select>
+							<button type="button" class="route-rtb" data-tooltip="Return to base: a way home to this chain tab's system for every tracked pilot, from wherever each one is">RTB</button>
 						</div>
 						<div class="route-dim route-no-exit hidden"></div>
 						<div class="tp-actions route-row">

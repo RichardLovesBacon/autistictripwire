@@ -94,7 +94,9 @@ Turnur connections, steering round camps, smartbombers and gank spots.
 - **Plan** goes from where your character is to the **To** box. **Sell**
   takes your pasted cargo hold and routes it to the best buyer (blue loot to
   Sleeper buyers, Rampancy Data Dumps to their NPC buyers, the rest to the best hub).
-  **Resupply** goes to Jita or Amarr.
+  **RTB** (return to base) plans a way home to the chain tab's system for
+  every tracked pilot, from wherever each one is. **Set waypoints** then sends
+  each ticked pilot their own route.
 - Under the route it says why it chose that way and what it avoided.
 - **Set waypoints** sends it to the ticked characters' autopilot. Wormhole
   hops are listed as "Take ABC-123 in X to Y".
