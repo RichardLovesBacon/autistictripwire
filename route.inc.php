@@ -25,7 +25,7 @@ function tp_route_npc_loot() {
 			'sleeper drone ai nexus' => 5000000,
 		),
 		'red' => array(
-			'triglavian survey database' => 100000,
+			'rampancy data dump' => 200000,
 		),
 	);
 }

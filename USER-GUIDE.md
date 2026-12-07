@@ -93,7 +93,7 @@ Turnur connections, steering round camps, smartbombers and gank spots.
   can't fit through. **Space** can prefer or insist on highsec.
 - **Plan** goes from where your character is to the **To** box. **Sell**
   takes your pasted cargo hold and routes it to the best buyer (blue loot to
-  Sleeper buyers, red loot to CONCORD/DED buyers, the rest to the best hub).
+  Sleeper buyers, Rampancy Data Dumps to their NPC buyers, the rest to the best hub).
   **Resupply** goes to Jita or Amarr.
 - Under the route it says why it chose that way and what it avoided.
 - **Set waypoints** sends it to the ticked characters' autopilot. Wormhole

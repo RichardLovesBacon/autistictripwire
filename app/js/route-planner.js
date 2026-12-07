@@ -15,7 +15,7 @@
 //   - the avoid list from Options and Zarzakh, as the old guidance does.
 //
 // Sell plans one multi-stop route from a pasted cargo hold: blue loot to the
-// nearest Sleeper buyer, red loot to the nearest CONCORD/DED/SCC buyer and
+// nearest Sleeper buyer, red loot (Rampancy Data Dumps) to the nearest NPC buyer and
 // everything else to the hub that pays most for it (action=cargo). Resupply
 // is the safest quick route to Jita 4-4 or Amarr. A route can be pushed to
 // the characters ticked in its checklist (every tracked one to start with) as
