@@ -46,8 +46,8 @@ function tp_intel_markup($panel = false) {
 	$rows = $panel ? 3 : 8;
 	?>
 <div class="tp-tool tp-intel" data-tp-intel>
-	<?php if (!$panel): ?><label>Paste from Local, the overview, D-Scan, a fleet window or chat. One pilot per line, and a ship on the same line is picked up too. Structures from D-Scan or the overview are listed with their owners, and a corporation or alliance name (from Show Info) opens its intel card.</label><?php endif; ?>
-	<textarea class="tp-intel-paste" rows="<?= $rows ?>" spellcheck="false" aria-label="Pilots or structures to look up" placeholder="Paste pilots from Local or the overview, structures from D-Scan or the overview, or a corporation or alliance name (Ctrl+V)."></textarea>
+	<?php if (!$panel): ?><label>Paste anything EVE copies: Local, the overview, D-Scan, a fleet window, chat lines and links, a kill report, or a name from Show Info. Pilots come with their ships, structures with their owners, and a corporation or alliance name opens its intel card. zKillboard and EVE Who links work too.</label><?php endif; ?>
+	<textarea class="tp-intel-paste" rows="<?= $rows ?>" spellcheck="false" aria-label="Pilots or structures to look up" placeholder="Paste Local, overview, D-Scan, chat, a kill report, or a pilot, corp or alliance name (Ctrl+V)."></textarea>
 	<div class="tp-actions">
 		<button class="tp-intel-go" type="button">Look up</button>
 		<label class="tp-check"><input type="checkbox" class="tp-intel-auto" checked> Look up on paste</label>
