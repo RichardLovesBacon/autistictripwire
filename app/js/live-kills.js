@@ -117,22 +117,18 @@ tripwire.liveKills = (function() {
 	}
 
 	function render() {
-		if (typeof document === "undefined" || typeof $ === "undefined") { return; }
-		$("#chainMap .node-kills").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } }).remove();
-		if (!live || !opts().badges) { return; }
+		if (!tripwire.nodeStatus) { return; }
+		if (!live || !opts().badges) { tripwire.nodeStatus.set("kills", []); return; }
 		var now = nowSec(), all = bySystem(kills.filter(function(k) { return now - k.time < WINDOW; }), now);
-		$("#chainMap [data-nodeid]").each(function() {
-			var id = this.getAttribute("data-nodeid"), sum = all[id];
-			if (!sum) { return; }
-			var $b = $("<span class='node-kills'></span>")
-				.addClass("kills-" + sum.level)
-				.attr("data-systemid", id)
-				.attr("data-tooltip", tooltip(sum, now, nameOf, hullOf))
-				.text(sum.count);
-			var $icons = $(this).find(".nodeIcons > div").last();
-			($icons.length ? $icons : $(this)).prepend($b);
-			if (typeof Tooltips !== "undefined") { Tooltips.attach($b); }
-		});
+		var LEVEL = { hot: "danger", warm: "warn", cold: "muted" };
+		tripwire.nodeStatus.set("kills", Object.keys(all).map(function(id) {
+			var sum = all[id];
+			return {
+				nodeid: id, level: LEVEL[sum.level] || "muted", label: "\u2620" + sum.count,
+				tooltip: tooltip(sum, now, nameOf, hullOf),
+				click: function() { window.open(ZKILL + "/system/" + id + "/", "_blank", "noopener"); }
+			};
+		}));
 	}
 
 	function announce(list) {
@@ -175,11 +171,6 @@ tripwire.liveKills = (function() {
 	}
 
 	if (typeof document !== "undefined" && typeof $ !== "undefined") {
-		$(document).on("click", "#chainMap .node-kills", function(e) {
-			e.preventDefault();
-			e.stopPropagation();
-			window.open(ZKILL + "/system/" + this.getAttribute("data-systemid") + "/", "_blank", "noopener");
-		});
 		// Badges age from red to amber to grey between polls.
 		setInterval(render, 60 * 1000);
 		document.addEventListener("visibilitychange", function() { if (!document.hidden && live) { poll(); } });

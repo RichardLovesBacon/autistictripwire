@@ -947,6 +947,16 @@ function resortSigTable() {
 	$(table).trigger("update", [true]);
 }
 
+// After a paste, put the signatures table back in signature ID order (A-Z),
+// whatever column it was sorted by, so the pasted sigs are easy to check
+// against the probe scanner. "sorton" also updates the header arrows and the
+// saved sort, so the order sticks until the user picks another column.
+function sortSigTableByID() {
+	var table = document.getElementById("sigTable");
+	if (!table || !table.config) return;
+	$(table).trigger("update", [false]).trigger("sorton", [[[0, 0]]]);
+}
+
 // Highlight signaturesWidget tr on click
 $("#sigTable tbody").on("click", "tr", function(e) {
 	if (e.metaKey || e.ctrlKey) {
