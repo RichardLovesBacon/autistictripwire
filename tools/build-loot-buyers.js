@@ -10,7 +10,7 @@ const path = require('path');
 const ESI = 'https://esi.evetech.net/latest';
 const LOOT = {
 	blueLootSystems: 30745,	// Sleeper Data Library (blue loot)
-	redLootSystems: 48121,	// Triglavian Survey Database (red loot)
+	redLootSystems: 91773,	// Rampancy Data Dump (red loot)
 };
 
 async function getJson(url) {
