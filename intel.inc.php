@@ -10,6 +10,83 @@
 if (!defined('TP_INTEL_MAX_PILOTS')) define('TP_INTEL_MAX_PILOTS', 100);
 
 /**
+ * Rewrite what EVE copies into lines tp_intel_lines() understands, and pull
+ * out IDs that come with the text:
+ *   - kill reports ("Victim: ..." / "Name: ... (laid the final blow)" blocks
+ *     with Corp, Alliance, Ship / Destroyed): one "pilot <tab> ship <tab>
+ *     corp <tab> alliance" line per person; the item lists are dropped;
+ *   - chat lines "[ 2026.12.06 20:00:00 ] Name > text": the speaker;
+ *   - chat links "<url=showinfo:1377//90000001>Name</url>" (or <a href=...>)
+ *     and zKillboard / EVE Who links: the character, corporation or alliance
+ *     ID, kept as a ref; the link's text stays as a name.
+ * Everything else (Local, overview, D-Scan, fleet, Show Info) passes through.
+ * Returns array('text' => string, 'refs' => [array('kind', 'id')]).
+ */
+function tp_intel_prepare($text) {
+	$refs = array();
+	$ref = function($kind, $id) use (&$refs) { $id = (int) $id; if ($id > 0) $refs[$kind . ':' . $id] = array('kind' => $kind, 'id' => $id); };
+	$text = (string) $text;
+
+	// showinfo:<typeID>//<itemID>: 1373-1386 characters, 2 corporations, 16159 alliances.
+	$text = preg_replace_callback('/showinfo:(\d+)\/\/(\d+)/i', function($m) use ($ref) {
+		$t = (int) $m[1];
+		if ($t >= 1373 && $t <= 1386) $ref('character', $m[2]);
+		elseif ($t === 2) $ref('corporation', $m[2]);
+		elseif ($t === 16159) $ref('alliance', $m[2]);
+		return '';
+	}, $text);
+	$text = preg_replace_callback('#https?://(?:www\.)?(?:zkillboard\.com|evewho\.com)/(character|corporation|alliance)/(\d+)/?\S*#i', function($m) use ($ref) {
+		$ref(strtolower($m[1]), $m[2]);
+		return '';
+	}, $text);
+	// Link markup goes; its text (the name) stays.
+	$text = preg_replace('/<\/?(?:url|a|font|color|b|i|u|br)\b[^>]*>/i', '', $text);
+
+	$lines = preg_split('/\r\n|\r|\n/', $text);
+	$isKillmail = (bool) preg_grep('/^\s*(Victim|Name):\s*\S/', $lines) && (bool) preg_grep('/^\s*(Corp|Ship|Destroyed):\s*\S/', $lines);
+	$out = array();
+	$block = null;
+	$inItems = false;
+	$flush = function() use (&$block, &$out) {
+		if ($block && $block['name'] !== '') {
+			$out[] = implode("\t", array_filter(array($block['name'], $block['ship'], $block['corp'], $block['alliance']), 'strlen'));
+		}
+		$block = null;
+	};
+	foreach ($lines as $line) {
+		$trim = trim($line);
+		// Chat: "[ 2026.12.06 20:00:00 ] Name > message"
+		if (preg_match('/^\[\s*\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2}\s*\]\s*(.+?)\s+>\s?/u', $trim, $m)) {
+			$out[] = $m[1];
+			continue;
+		}
+		if (!$isKillmail) { $out[] = $line; continue; }
+
+		if (preg_match('/^(Destroyed|Dropped) items:/i', $trim)) { $flush(); $inItems = true; continue; }
+		if (!preg_match('/^(Victim|Name|Corp|Alliance|Faction|Destroyed|Ship|Weapon|System|Security|Damage Taken|Damage Done|Moon|Involved parties):\s*(.*)$/i', $trim, $m)) {
+			// Item lines (and the date) are not people.
+			if (!$inItems && $trim !== '' && !preg_match('/^\d{4}\.\d{2}\.\d{2}/', $trim)) $out[] = $line;
+			continue;
+		}
+		$key = strtolower($m[1]);
+		$val = trim(preg_replace('/\s*\((laid the final blow|top damage)\)\s*$/i', '', $m[2]));
+		if (in_array(strtolower($val), array('none', 'unknown', ''), true)) $val = '';
+		if ($key === 'victim' || $key === 'name') {
+			$flush();
+			$inItems = false;
+			// NPCs come as "Guristas Destroyer / Guristas Pirates".
+			$block = array('name' => strpos($val, ' / ') === false ? $val : '', 'ship' => '', 'corp' => '', 'alliance' => '');
+		} elseif ($block) {
+			if ($key === 'corp') $block['corp'] = $val;
+			elseif ($key === 'alliance') $block['alliance'] = $val;
+			elseif ($key === 'ship' || $key === 'destroyed') $block['ship'] = $val;
+		}
+	}
+	$flush();
+	return array('text' => implode("\n", $out), 'refs' => array_values($refs));
+}
+
+/**
  * Split pasted text into lines of candidate names.
  * Returns list of array('raw' => line, 'cells' => [candidate, ...]).
  */
