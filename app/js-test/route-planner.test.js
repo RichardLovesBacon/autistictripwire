@@ -159,7 +159,7 @@ describe('Route planner', () => {
 	it('turns a route into k-space waypoints, ending at the station', () => {
 		const route = { legs: [
 			{ stop: { label: 'a' }, path: [id('Urlen'), J, id('Perimeter')] },
-			{ stop: { label: 'Resupply', stations: { 30000142: 60003760 } }, path: [id('Perimeter'), id('Jita')] },
+			{ stop: { label: 'Hub', stations: { 30000142: 60003760 } }, path: [id('Perimeter'), id('Jita')] },
 		] };
 		assert.deepStrictEqual(rp.waypoints(route), [id('Perimeter'), 60003760]);
 	});
@@ -205,5 +205,32 @@ describe('Route planner', () => {
 		assert.deepStrictEqual(rp.recipients({ 33: true }).filter((r) => r.ticked).map((r) => r.character.characterID), [22, 11, 33]);
 		delete global.tracking;
 		global.tripwire = saved;
+	});
+
+	it('reads RTB home from the chain tab: one system, several, or none', () => {
+		assert.deepStrictEqual(rp.homeSystems({ systemID: String(J), name: 'Home' }), [J]);
+		assert.deepStrictEqual(rp.homeSystems({ systemID: '30000142,' + J, name: 'Two' }), [30000142, J]);
+		assert.deepStrictEqual(rp.homeSystems({ systemID: 0, name: 'All' }), []);
+		assert.deepStrictEqual(rp.homeSystems(null), []);
+	});
+
+	it('plans RTB per pilot: through the chain hole, already home, or no way for the ship', () => {
+		const pilots = [
+			{ characterID: 1, characterName: 'Out', systemID: String(id('Perimeter')) },
+			{ characterID: 2, characterName: 'In', systemID: String(J) },
+		];
+		const fleet = rp.planFleet(rp.buildGraph(gates(), holes()), pilots, [J], base());
+		assert.strictEqual(fleet[1].home, true);
+		assert.strictEqual(fleet[1].route, null);
+		const out = fleet[0].route.legs[0];
+		assert.deepStrictEqual(names(out.path), ['Perimeter', 'Jita', names([J])[0]]);
+		assert.strictEqual(out.edges[1].sig, 'ABC-123');
+		// Waypoints stop at the k-space side of the hole; the hop is shown, not set.
+		assert.deepStrictEqual(rp.fleetJobs({ fleet: fleet }, null).map((j) => [j.c.characterID, j.wps]), [[1, [id('Jita')]]]);
+		assert.deepStrictEqual(rp.fleetJobs({ fleet: fleet }, { 1: false }), []);
+
+		const small = rp.planFleet(rp.buildGraph(gates(), holes({ jump: 5e6 })), pilots.slice(0, 1), [J], base());
+		assert.strictEqual(small[0].route, null);
+		assert.strictEqual(small[0].hint, 'frigate');
 	});
 });
