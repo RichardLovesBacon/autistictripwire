@@ -31,13 +31,15 @@ window.tpIntel = (function() {
 		}
 		function dangerClass(d) { return d >= 75 ? "tp-bad" : (d >= 40 ? "tp-warn" : "tp-ok"); }
 
+		// NPC corps (IDs 1,000,000 to 1,999,999): EVE Who doesn't track their members.
+		function npcCorp(id) { return id >= 1000000 && id < 2000000; }
 		function pilotRow(p) {
 			var ships = el("td", { className: "tp-ships" }, p.ships.map(function(s) {
 				return el("span", { className: "tp-ship", title: s.name }, [img("types", s.id, 32, s.name), s.name]);
 			}));
 			var org = el("td", {}, [
 				p.corporation ? zk("corporation", p.corporation.id, p.corporation.name || "?") : null,
-				p.corporation ? el("button", { type: "button", className: "tp-orgbtn", "data-corp": p.corporation.id, "data-alliance": p.alliance ? p.alliance.id : "",
+				p.corporation && !npcCorp(p.corporation.id) ? el("button", { type: "button", className: "tp-orgbtn", "data-corp": p.corporation.id, "data-alliance": p.alliance ? p.alliance.id : "",
 					title: "Who's in this corp, and who joined or left it in the last 30 days (EVE Who)", text: "members" }) : null,
 				p.alliance ? el("br") : null,
 				p.alliance ? zk("alliance", p.alliance.id, p.alliance.name || "?") : null
@@ -93,6 +95,10 @@ window.tpIntel = (function() {
 		}
 		function orgDetail(d) {
 			var c = d.corporation, box = el("div", { className: "tp-org-detail" });
+			if (c.tracked === false) {
+				box.appendChild(el("div", { className: "tp-muted" }, [c.note + " ", el("a", { href: c.link, target: "_blank", rel: "noopener noreferrer", text: "EVE Who" })]));
+				return box;
+			}
 			var head = [];
 			if (c.members !== null) { head.push(c.members.toLocaleString() + " members"); }
 			if (d.alliance && d.alliance.members !== null) { head.push("alliance " + d.alliance.members.toLocaleString()); }

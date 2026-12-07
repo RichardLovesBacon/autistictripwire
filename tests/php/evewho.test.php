@@ -43,5 +43,29 @@ check(tp_evewho_count(array('info' => array('memberCount' => 12))) === 12, 'coun
 check(tp_evewho_count(array('characters' => array(), 'pagination' => array('total' => 1234))) === 1234, 'count: pagination total');
 check(tp_evewho_count(null) === null, 'count: no answer');
 
+// NPC corps: EVE Who 404s on them, so we don't ask.
+check(tp_evewho_npc_corp(1000125) && tp_evewho_npc_corp(1000167) && !tp_evewho_npc_corp(98000001) && !tp_evewho_npc_corp(667531913), 'npc: ID range');
+$u = tp_evewho_corp_summary(1000125, $now);
+check($u['tracked'] === false && $u['members'] === null && $u['joined']['count'] === 0 && $u['departed']['recent'] === array() && $u['errors'] === array(), 'npc: summary without asking EVE Who', json_encode($u));
+
+// A corp EVE Who hasn't seen: corplist 404s, we stop there, and the miss is remembered.
+$GLOBALS['calls'] = array();
+$GLOBALS['cachedir'] = sys_get_temp_dir() . '/evewho-test-' . getmypid();
+@mkdir($GLOBALS['cachedir']);
+function tp_cache_dir() { return $GLOBALS['cachedir']; }
+function tp_http($method, $url, $body = null, $ttl = 0) {
+	$GLOBALS['calls'][] = $url;
+	return array('status' => 404, 'json' => null, 'cached' => false, 'error' => 'HTTP 404');
+}
+$u = tp_evewho_corp_summary(98999999, $now);
+check($u['tracked'] === false && $GLOBALS['calls'] === array('https://evewho.com/api/corplist/98999999'), 'unknown corp: one call, untracked', json_encode(array($u, $GLOBALS['calls'])));
+$a = tp_evewho_alliance_summary(99999999);
+check($a['members'] === null && $a['error'] === null, 'unknown alliance: no error shown');
+$GLOBALS['calls'] = array();
+$u = tp_evewho_corp_summary(98999999, $now);
+check($u['tracked'] === false && $GLOBALS['calls'] === array(), 'unknown corp: 404 remembered');
+array_map('unlink', glob($GLOBALS['cachedir'] . '/*'));
+@rmdir($GLOBALS['cachedir']);
+
 echo PHP_EOL . ($failures ? $failures . ' failed' : 'all passed') . PHP_EOL;
 exit($failures ? 1 : 0);
