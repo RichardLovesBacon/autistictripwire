@@ -96,7 +96,7 @@ if ($action === 'resolve') {
 		if ($hit) $p['war'] = array('id' => $hit['war'], 'live' => $hit['started'] !== null && $hit['started'] <= time());
 	}
 	unset($p);
-	tp_json_out(array('pilots' => $pilots, 'orgs' => $orgs, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
+	tp_json_out(array('source' => $prep['kind'], 'killmail' => $prep['killmail'], 'pilots' => $pilots, 'orgs' => $orgs, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
 }
 
 if ($action === 'structures') {

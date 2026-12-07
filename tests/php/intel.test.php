@@ -288,6 +288,7 @@ $km = "2026.12.06 20:01:02\n\nVictim: Some Pilot\nCorp: Some Corp\nAlliance: Non
 	. "Destroyed items:\n\nWarp Scrambler II\nLoki Core - Immobility Drivers, Qty: 1\n\nDropped items:\n\nNanite Repair Paste, Qty: 50 (Cargo)\n";
 $pr = tp_intel_prepare($km);
 check($pr['text'] === "Some Pilot\tLoki\tSome Corp\nChribba\tSabre\tPandemic Horde Inc.\tGoonswarm Federation", 'formats: kill report becomes one line per person, items dropped', json_encode($pr['text']));
+check($pr['kind'] === 'killmail' && $pr['killmail'] === array('system' => 'J123456', 'time' => '2026-12-06 20:01'), 'formats: kill report says where and when', json_encode($pr));
 $kmRes = array('characters' => array('some pilot' => r(1001, 'Some Pilot'), 'chribba' => r(196379789, 'Chribba')),
 	'inventory_types' => array('loki' => r(29990, 'Loki'), 'sabre' => r(22456, 'Sabre')),
 	'corporations' => array('some corp' => r(98000001, 'Some Corp'), 'pandemic horde inc.' => r(98388312, 'Pandemic Horde Inc.')),
@@ -297,7 +298,7 @@ check(count($p) === 2 && $p[0]['ships'][0]['name'] === 'Loki' && $p[1]['name'] =
 check(tp_intel_orgs(tp_intel_lines($pr['text']), $kmRes) === array(), 'formats: kill report corps are the pilots\', not listed again');
 
 $pr = tp_intel_prepare("[ 2026.12.06 20:00:00 ] Chribba > red in local\n[ 2026.12.06 20:00:05 ] Some Pilot > o7");
-check($pr['text'] === "Chribba\nSome Pilot" && $pr['refs'] === array(), 'formats: chat lines give the speaker', json_encode($pr));
+check($pr['text'] === "Chribba\nSome Pilot" && $pr['refs'] === array() && $pr['kind'] === 'chat', 'formats: chat lines give the speaker', json_encode($pr));
 
 $pr = tp_intel_prepare("[ 2026.12.06 20:00:00 ] Some Pilot > <url=showinfo:1377//90000001>Bad Guy</url> in <url=showinfo:5//31000005>Thera</url>, corp <url=showinfo:2//98000009>Bad Corp</url> <url=showinfo:16159//99000009>Bad Alliance</url> <url=showinfo:29990//1234>Loki</url>");
 check($pr['refs'] === array(array('kind' => 'character', 'id' => 90000001), array('kind' => 'corporation', 'id' => 98000009), array('kind' => 'alliance', 'id' => 99000009)), 'formats: chat links give character, corp and alliance IDs', json_encode($pr['refs']));
@@ -309,7 +310,7 @@ $pr = tp_intel_prepare("https://zkillboard.com/character/196379789/\nhttps://eve
 check($pr['refs'] === array(array('kind' => 'character', 'id' => 196379789), array('kind' => 'corporation', 'id' => 98388312), array('kind' => 'alliance', 'id' => 1354830081)) && trim($pr['text']) === '', 'formats: zKillboard and EVE Who links', json_encode($pr));
 
 $local = "Chribba\nSome Pilot\n12 km\tChribba\tLoki";
-check(tp_intel_prepare($local)['text'] === $local, 'formats: Local and overview pass through unchanged');
+check(tp_intel_prepare($local)['text'] === $local && tp_intel_prepare($local)['kind'] === 'paste' && tp_intel_prepare($local)['killmail'] === null, 'formats: Local and overview pass through unchanged, as a paste');
 check(tp_intel_prepare("35833\tJ1 - Home\tFortizar\t-\nName of a thing")['text'] === "35833\tJ1 - Home\tFortizar\t-\nName of a thing", 'formats: D-Scan passes through, a lone "Name" word is not a kill report');
 
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;

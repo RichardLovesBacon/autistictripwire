@@ -539,6 +539,17 @@ window.tpIntel = (function() {
 			var typed = systemIn ? systemIn.value.trim() : "", auto = typed ? null : autoSystem();
 			T.json("intel_api.php?action=resolve", { text: text, system: typed || (auto ? String(auto.id) : "") }).then(function(data) {
 				if (mine !== run) { return; }
+				// Only a paste of who's around (Local, overview, fleet...) is pinned to the
+				// scout's system. A kill report is a past fight, maybe elsewhere; chat names
+				// reporters as well as hostiles. Those show here but stay off the map.
+				if (data.source === "killmail") {
+					ctx = null;
+					var km = data.killmail || {};
+					pinNote = " Kill report" + (km.system ? " from " + km.system : "") + (km.time ? " at " + km.time + " EVE" : "") + ": corps and alliances are their current ones, not pinned to the map.";
+				} else if (data.source === "chat") {
+					ctx = null;
+					pinNote = " From chat: not pinned to the map.";
+				}
 				tbody.textContent = "";
 				rows = data.pilots.map(function(p) { var r = { p: p, tr: pilotRow(p), stats: null }; tbody.appendChild(r.tr); return r; });
 				table.classList.toggle("hidden", !rows.length);
