@@ -1,25 +1,32 @@
-/* One status chip per chain map system (app/js/node-status.js): intel,
-   live kills, fleet and recorded mass share it. Coloured by the most urgent. */
+/* Status tag per chain map system (app/js/node-status.js): intel, live kills,
+   fleet and recorded mass. It hangs off the node's top-right corner, outside
+   the box, so it never covers the class or the system name. One small
+   segment per item, most urgent first. */
 #chainMap .node-status {
-	display: inline-block;
-	min-width: 14px;
-	padding: 0 4px;
-	margin-right: 3px;
-	border-radius: 3px;
-	font-size: 10px;
-	line-height: 14px;
-	font-weight: bold;
-	text-align: center;
+	position: absolute;
+	top: 0;
+	left: calc(100% - 12px);	/* starts at the corner and grows outward, never back over the name */
+	transform: translateY(-60%);
+	z-index: 5;
+	display: flex;
+	gap: 1px;
 	white-space: nowrap;
-	vertical-align: top;
+	pointer-events: none;	/* only the segments take clicks */
+}
+#chainMap .node-status-seg {
+	pointer-events: auto;
+	padding: 0 3px;
+	border-radius: 3px;
+	font: bold 9px/12px verdana, sans-serif;
 	color: var(--n-000);
 	background: var(--n-500, #777);
+	box-shadow: 0 0 0 1px var(--n-050), 0 1px 3px var(--shadow-20, rgba(0,0,0,.4));
 	cursor: default;
 }
-#chainMap .node-status.clickable { cursor: pointer; }
-#chainMap .node-status small { font-size: 9px; font-weight: normal; opacity: .85; }
-#chainMap .node-status.status-danger { background: var(--data-danger); }
-#chainMap .node-status.status-warn   { background: var(--data-warn); }
-#chainMap .node-status.status-good   { background: var(--data-good); }
-#chainMap .node-status.status-info   { background: var(--data-info); }
-#chainMap .node-status.status-muted  { opacity: .7; }
+#chainMap .node-status-seg.clickable { cursor: pointer; }
+#chainMap .node-status-seg.status-danger { background: var(--data-danger); }
+#chainMap .node-status-seg.status-warn   { background: var(--data-warn); color: #111; }
+#chainMap .node-status-seg.status-good   { background: var(--data-good); color: #111; }
+#chainMap .node-status-seg.status-info   { background: var(--data-info); }
+#chainMap .node-status-seg.status-muted  { background: var(--n-300, #555); color: var(--n-850, #ddd); }
+#chainMap .node-status-more { background: var(--n-200, #444); color: var(--n-800, #ccc); font-weight: normal; }
