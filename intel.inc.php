@@ -20,7 +20,11 @@ if (!defined('TP_INTEL_MAX_PILOTS')) define('TP_INTEL_MAX_PILOTS', 100);
  *     and zKillboard / EVE Who links: the character, corporation or alliance
  *     ID, kept as a ref; the link's text stays as a name.
  * Everything else (Local, overview, D-Scan, fleet, Show Info) passes through.
- * Returns array('text' => string, 'refs' => [array('kind', 'id')]).
+ * Returns array('text' => string, 'refs' => [array('kind', 'id')],
+ *   'kind' => 'killmail' | 'chat' | 'paste', 'killmail' => {system, time} | null).
+ * Only a 'paste' says who is in a system now; a kill report is a past fight,
+ * possibly elsewhere, and chat names reporters as well as hostiles, so the
+ * Intel pane doesn't pin those to the scout's system.
  */
 function tp_intel_prepare($text) {
 	$refs = array();
@@ -47,6 +51,8 @@ function tp_intel_prepare($text) {
 	$out = array();
 	$block = null;
 	$inItems = false;
+	$chat = false;
+	$kmInfo = $isKillmail ? array('system' => null, 'time' => null) : null;
 	$flush = function() use (&$block, &$out) {
 		if ($block && $block['name'] !== '') {
 			$out[] = implode("\t", array_filter(array($block['name'], $block['ship'], $block['corp'], $block['alliance']), 'strlen'));
@@ -58,9 +64,14 @@ function tp_intel_prepare($text) {
 		// Chat: "[ 2026.12.06 20:00:00 ] Name > message"
 		if (preg_match('/^\[\s*\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2}\s*\]\s*(.+?)\s+>\s?/u', $trim, $m)) {
 			$out[] = $m[1];
+			$chat = true;
 			continue;
 		}
 		if (!$isKillmail) { $out[] = $line; continue; }
+		if ($kmInfo['time'] === null && preg_match('/^(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}:\d{2})(?::\d{2})?$/', $trim, $d)) {
+			$kmInfo['time'] = $d[1] . '-' . $d[2] . '-' . $d[3] . ' ' . $d[4];
+			continue;
+		}
 
 		if (preg_match('/^(Destroyed|Dropped) items:/i', $trim)) { $flush(); $inItems = true; continue; }
 		if (!preg_match('/^(Victim|Name|Corp|Alliance|Faction|Destroyed|Ship|Weapon|System|Security|Damage Taken|Damage Done|Moon|Involved parties):\s*(.*)$/i', $trim, $m)) {
@@ -69,6 +80,7 @@ function tp_intel_prepare($text) {
 			continue;
 		}
 		$key = strtolower($m[1]);
+		if ($key === 'system' && $kmInfo['system'] === null) $kmInfo['system'] = mb_substr(trim($m[2]), 0, 50);
 		$val = trim(preg_replace('/\s*\((laid the final blow|top damage)\)\s*$/i', '', $m[2]));
 		if (in_array(strtolower($val), array('none', 'unknown', ''), true)) $val = '';
 		if ($key === 'victim' || $key === 'name') {
@@ -83,7 +95,10 @@ function tp_intel_prepare($text) {
 		}
 	}
 	$flush();
-	return array('text' => implode("\n", $out), 'refs' => array_values($refs));
+	return array(
+		'text' => implode("\n", $out), 'refs' => array_values($refs),
+		'kind' => $isKillmail ? 'killmail' : ($chat ? 'chat' : 'paste'), 'killmail' => $kmInfo,
+	);
 }
 
 /**
