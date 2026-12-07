@@ -14,13 +14,14 @@ function check($ok, $label, $detail = '') {
 $split = tp_route_split_cargo(array(
 	30745 => array('id' => 30745, 'name' => 'Sleeper Data Library', 'qty' => 10),
 	30746 => array('id' => 30746, 'name' => 'Neural Network Analyzer', 'qty' => 5),
-	48121 => array('id' => 48121, 'name' => 'Triglavian Survey Database', 'qty' => 3),
+	91773 => array('id' => 91773, 'name' => 'Rampancy Data Dump', 'qty' => 3),
+	48121 => array('id' => 48121, 'name' => 'Triglavian Survey Database', 'qty' => 2),
 	34 => array('id' => 34, 'name' => 'Tritanium', 'qty' => 1000),
 ));
 check(abs($split['blue']['value'] - 6000000) < 1, 'blue loot value', (string) $split['blue']['value']);
 check(count($split['blue']['items']) === 2, 'two blue loot lines');
-check(abs($split['red']['value'] - 300000) < 1, 'red loot value');
-check(array_keys($split['market']) === array(34), 'the rest is market goods');
+check(abs($split['red']['value'] - 600000) < 1, 'red loot value (Rampancy Data Dump)');
+check(array_keys($split['market']) === array(48121, 34), 'the rest is market goods, Triglavian Survey Database included');
 
 $now = strtotime('2026-12-06T08:00:00Z');
 $groups = array(3954 => 'Smart Bomb', 22456 => 'Interdictor', 587 => 'Frigate', 2873 => 'Projectile Weapon');
