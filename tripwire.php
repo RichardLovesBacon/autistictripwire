@@ -434,6 +434,7 @@ $system = $_REQUEST['system'] ?? '';
 								<option value="amarr">Amarr</option>
 							</select>
 						</div>
+						<div class="route-dim route-no-exit hidden"></div>
 						<div class="tp-actions route-row">
 							<label class="tp-check">Ship <select class="route-ship" aria-label="Ship size"></select></label>
 							<label class="tp-check">Mode <select class="route-safety" aria-label="Safety">
