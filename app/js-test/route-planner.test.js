@@ -138,6 +138,14 @@ describe('Route planner', () => {
 		assert.strictEqual(rp.hubProblem([], {}), null);
 	});
 
+	it('knows when a wormhole start has no way out to k-space', () => {
+		assert.strictEqual(rp.reachesKspace(rp.buildGraph(gates(), []), id('Jita'), base()), true);
+		assert.strictEqual(rp.reachesKspace(rp.buildGraph(gates(), holes()), J, base()), true);
+		assert.strictEqual(rp.reachesKspace(rp.buildGraph(gates(), []), J, base()), false);
+		assert.strictEqual(rp.reachesKspace(rp.buildGraph(gates(), holes({ jump: 5e6 })), J, base()), false);
+		assert.strictEqual(rp.reachesKspace(rp.buildGraph(gates(), holes({ jump: 5e6 })), J, base({ ship: 'frigate' })), true);
+	});
+
 	it('suggests a smaller ship when a hole on the way to the hub is too small', () => {
 		const graph = rp.buildGraph(gates(), holes({ jump: 5e6 }));
 		const hubs = [{ key: 'jita', buy: 100, systemID: id('Jita') }];
