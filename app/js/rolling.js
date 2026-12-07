@@ -307,6 +307,9 @@ tripwire.rolling = (function() {
 				" in " + s.jumps + " jump" + (s.jumps === 1 ? "" : "s") + "<br>Remaining about " + range(e) +
 				(stageRank(implied.sure) > stageRank(c.wormhole.mass) ? "<br><b>Should be " + implied.sure + " by now</b>: check Show Info" : "") +
 				"<br>Right click the system: Mass for the rolling plan";
+			// Only once it matters: past half, or the hole is (or should be) destab/critical.
+			// Lower figures stay in the Mass dialog rather than crowding the map.
+			if (pct < 50 && cls === "stable") { return; }
 			items.push({ sigid: id, level: LEVEL[cls] || "muted", label: "\u21C5" + pct + "%", tooltip: tip });
 		});
 		tripwire.nodeStatus.set("mass", items);
