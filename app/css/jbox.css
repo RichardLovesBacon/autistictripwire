@@ -82,3 +82,7 @@
 .jBox-Notice-yellow .jBox-container a {
 	color: var(--n-650);
 }
+
+/* Hover tooltips never take the mouse (global-hooks.js Tooltips): when jBox
+   has to place one over its own button, clicks still reach the button. */
+.jBox-wrapper.tw-hover-tooltip, .jBox-wrapper.tw-hover-tooltip * { pointer-events: none !important; }
