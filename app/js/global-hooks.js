@@ -318,7 +318,7 @@ var Tooltips = new jBox("Tooltip", {
 	getContent: "data-tooltip",
 	// Hover help only: clicks pass through. When there's no room beside a
 	// button, jBox moves the tooltip over it, and it used to swallow clicks
-	// on the button's middle (Route pane's Plan / Sell / Resupply).
+	// on the button's middle (Route pane's Plan / Sell / RTB).
 	addClass: "tw-hover-tooltip",
 	position: {x: "right", y: "center"},
 	outside: "x"
