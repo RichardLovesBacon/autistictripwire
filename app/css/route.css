@@ -7,6 +7,7 @@
 #routeWidget .route-dim { color: var(--n-600); }
 #routeWidget .route-head { margin: 6px 0 2px; }
 #routeWidget .route-leg { margin: 4px 0; }
+#routeWidget .route-pilot { margin: 10px 0 0; padding-top: 4px; border-top: 1px solid var(--n-300); }
 #routeWidget .route-stop { color: var(--n-800); }
 #routeWidget .route-path { font-size: 13px; letter-spacing: 1px; word-break: break-all; }
 #routeWidget .route-sys { cursor: pointer; padding: 0 1px; border-bottom: 2px solid transparent; }

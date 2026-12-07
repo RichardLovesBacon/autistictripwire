@@ -16,16 +16,15 @@
 //
 // Sell plans one multi-stop route from a pasted cargo hold: blue loot to the
 // nearest Sleeper buyer, red loot (Rampancy Data Dumps) to the nearest NPC buyer and
-// everything else to the hub that pays most for it (action=cargo). Resupply
-// is the safest quick route to Jita 4-4 or Amarr. A route can be pushed to
+// everything else to the hub that pays most for it (action=cargo). RTB plans
+// a way home to the chain tab's system for every tracked pilot. A route can be pushed to
 // the characters ticked in its checklist (every tracked one to start with) as
 // waypoints, one per k-space system, so the in-game autopilot can't swap in
 // its own path.
 var routePlanner = (function() {
 	"use strict";
 
-	var JITA = 30000142, AMARR = 30002187, ZARZAKH = 30100000;
-	var HUB_STATIONS = { 30000142: 60003760, 30002187: 60008494 };
+	var ZARZAKH = 30100000;
 
 	// Hull mass each ship size is planned with. A hole is usable when its
 	// jump mass is at least this.
@@ -510,7 +509,7 @@ var routePlanner = (function() {
 		try {
 			localStorage.setItem(PREFS_KEY, JSON.stringify({
 				ship: $w.find(".route-ship").val(), safety: $w.find(".route-safety").val(),
-				security: $w.find(".route-sec").val(), hub: $w.find(".route-hub").val()
+				security: $w.find(".route-sec").val()
 			}));
 		} catch (e) { /* private mode */ }
 	}
@@ -556,7 +555,7 @@ var routePlanner = (function() {
 	}
 
 	/**
-	 * Sell and Resupply end in k-space, so they're turned off while the start
+	 * Sell ends in k-space, so it is turned off while the start
 	 * has no way out of wormhole space on the chain map for this ship size.
 	 * Returns the reason, or null when there is a way out.
 	 */
@@ -567,14 +566,14 @@ var routePlanner = (function() {
 		var graph = currentGraph(), o = opts();
 		if (reachesKspace(graph, start, o)) { return null; }
 		var smaller = smallerShipThatWorks(graph, start, null, o);
-		return "No way out to k-space from " + nameOf(start) + " with Ship set to " + (SHIPS[o.ship] || SHIPS.cruiser).label + ", so Sell and Resupply are off. " +
+		return "No way out to k-space from " + nameOf(start) + " with Ship set to " + (SHIPS[o.ship] || SHIPS.cruiser).label + ", so Sell is off. " +
 			(smaller ? "A hole on the way is too small: set Ship to " + SHIPS[smaller].label + " if you're flying one." : "Add the exit to the chain map.");
 	}
 	function refreshExit() {
 		var $w = $("#routeWidget");
 		var reason = null;
 		try { reason = noExitReason(); } catch (e) { console.warn("Route: exit check failed", e); }
-		$w.find(".route-sell, .route-resupply").prop("disabled", !!reason).attr("title", reason || null);
+		$w.find(".route-sell").prop("disabled", !!reason).attr("title", reason || null);
 		$w.find(".route-no-exit").text(reason || "").toggleClass("hidden", !reason);
 		return reason;
 	}
@@ -633,6 +632,23 @@ var routePlanner = (function() {
 	 * on the route and plan again round what it finds (twice at most).
 	 */
 	function run(title, start, stops, extra) {
+		return plan(function(graph, o) {
+			var route = planStops(graph, start, stops, o);
+			if (!route) { status("No route found. Try a bigger ship size setting, or Any space.", true); render(null); return null; }
+			route.title = title; route.extra = extra; route.opts = o; route.start = start;
+			route.why = explain(graph, start, stops, o, route);
+			state.route = route;
+			render(route);
+			return [route];
+		});
+	}
+
+	/**
+	 * The planning loop shared by single routes and RTB. build(graph, opts)
+	 * plans and renders, and returns the routes it made (null or [] for none);
+	 * their systems are checked for camps together.
+	 */
+	function plan(build) {
 		var mine = ++state.request;
 		status("Planning…");
 		return Promise.all([loadActivity(), loadEveScout()]).then(function() {
@@ -640,12 +656,10 @@ var routePlanner = (function() {
 			function attempt(round) {
 				if (mine !== state.request) { return; }
 				var o = opts();
-				var route = planStops(graph, start, stops, o);
-				if (!route) { status("No route found. Try a bigger ship size setting, or Any space.", true); render(null); return; }
-				route.title = title; route.extra = extra; route.opts = o; route.start = start;
-				route.why = explain(graph, start, stops, o, route);
-				state.route = route;
-				render(route);
+				var routes = build(graph, o);
+				if (!routes || !routes.length) { return; }
+				var route = { legs: [] };
+				routes.forEach(function(r) { route.legs = route.legs.concat(r.legs); });
 				if (SAFETY[o.safety] === 0 || round >= 2) { status(round ? "Checked for camps" : ""); return; }
 				return liveScan(routeSystems(route)).then(function(live) {
 					if (mine !== state.request) { return; }
@@ -679,12 +693,51 @@ var routePlanner = (function() {
 		run("To " + nameOf(end), start, [{ label: nameOf(end), targets: [end] }]);
 	}
 
-	function resupply() {
-		var start = startSystem(); if (!start) { return; }
-		if (refreshExit()) { return; }
-		var hub = $("#routeWidget .route-hub").val();
-		var targets = hub === "jita" ? [JITA] : (hub === "amarr" ? [AMARR] : [JITA, AMARR]);
-		run("Resupply", start, [{ label: "Resupply", targets: targets, stations: HUB_STATIONS }]);
+	/** Home for RTB: the active chain tab's system(s), the ones the chain map is drawn from. */
+	function homeSystems(tab) {
+		if (tab === undefined) { tab = options.chain.tabs && options.chain.tabs[options.chain.active]; }
+		if (!tab || !tab.systemID || tab.systemID == 0) { return []; }
+		return String(tab.systemID).split(",").map(function(x) { return +x; }).filter(function(x) { return x > 0; });
+	}
+
+	/** Tracked characters whose location is known. */
+	function fleetPilots() {
+		return recipients().filter(function(r) { return r.tracked && r.character.systemID; }).map(function(r) { return r.character; });
+	}
+
+	/**
+	 * Plan each pilot's way home: [{character, start, home, route, hint}].
+	 * home: already there. route null and not home: no way found (hint names
+	 * a smaller ship setting that would work, if one does).
+	 */
+	function planFleet(graph, pilots, homes, o) {
+		var stops = [{ label: "Home", kind: "home", targets: homes }];
+		return pilots.map(function(c) {
+			var start = +c.systemID;
+			var entry = { character: c, start: start, home: homes.indexOf(start) >= 0, route: null, hint: null };
+			if (entry.home) { return entry; }
+			entry.route = planStops(graph, start, stops, o);
+			if (entry.route) { entry.route.opts = o; entry.route.start = start; }
+			else { entry.hint = smallerShipThatWorks(graph, start, homes, o); }
+			return entry;
+		});
+	}
+
+	/** Return to base: a route home from wherever each tracked pilot is. */
+	function rtb() {
+		var homes = homeSystems();
+		if (!homes.length) { status("RTB goes to this chain tab's home system: edit the tab and give it one", true); return; }
+		var pilots = fleetPilots();
+		if (!pilots.length) { status("No tracked pilots with a known location. Link and track characters in the tracking bar.", true); return; }
+		var title = "RTB to " + homes.map(nameOf).join(" / ");
+		plan(function(graph, o) {
+			var fleet = planFleet(graph, pilots, homes, o);
+			state.route = { fleet: fleet, title: title, homes: homes, opts: o };
+			renderFleet(state.route);
+			var routes = fleet.filter(function(e) { return e.route; }).map(function(e) { return e.route; });
+			if (!routes.length) { status(fleet.every(function(e) { return e.home; }) ? "Everyone's home" : "No way home found. Try a bigger ship size setting, or Any space.", !fleet.every(function(e) { return e.home; })); }
+			return routes;
+		});
 	}
 
 	function sell() {
@@ -710,7 +763,7 @@ var routePlanner = (function() {
 			}
 			if (cargo.red && cargo.red.value > 0) {
 				stops.push({ label: "Red loot buyer", kind: "red", targets: guidance_profiles.redLootSystems.map(function(x) { return x + 30000000; }) });
-				notes.push("Red loot " + isk(cargo.red.value) + " to the nearest CONCORD/DED/SCC buyer");
+				notes.push("Red loot " + isk(cargo.red.value) + " to the nearest Rampancy Data Dump buyer");
 			}
 			var hubLine = null, problem = null;
 			if (cargo.hubs && cargo.hubs.length) {
@@ -767,7 +820,7 @@ var routePlanner = (function() {
 		var $out = $("#routeWidget .route-result");
 		if (typeof Tooltips !== "undefined") { Tooltips.detach($out.find("[data-tooltip]")); }
 		if (!route) { $out.empty(); return; }
-		var html = [], warnings = [], holes = [], jumps = 0;
+		var html = [], jumps = 0;
 		var o = route.opts;
 		html.push("<div class='route-head'><b>" + esc(route.title) + "</b> from " + esc(nameOf(route.start)));
 		route.legs.forEach(function(l) { jumps += l.path.length - 1; });
@@ -778,8 +831,41 @@ var routePlanner = (function() {
 		if (route.extra && route.extra.notes) { html.push("<div class='route-dim'>" + route.extra.notes.map(esc).join(" · ") + "</div>"); }
 		if (route.extra && route.extra.hubs) { html.push("<div class='route-dim'>Buy value by hub: " + esc(route.extra.hubs) + "</div>"); }
 		if (route.why && route.why.length) { html.push("<div class='route-why'>" + route.why.map(esc).join("<br/>") + "</div>"); }
+		var warn = { seen: {}, list: [] };
+		html.push(legsMarkup(route, warn));
+		html.push(footMarkup(warn.list, o));
+		$out.html(html.join(""));
+		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
+	}
 
-		var warned = {};
+	/** RTB: one section per tracked pilot, each with its own way home. */
+	function renderFleet(f) {
+		var $out = $("#routeWidget .route-result");
+		if (typeof Tooltips !== "undefined") { Tooltips.detach($out.find("[data-tooltip]")); }
+		var html = [], warn = { seen: {}, list: [] };
+		var away = f.fleet.filter(function(e) { return !e.home; }).length;
+		html.push("<div class='route-head'><b>" + esc(f.title) + "</b> · " + (away ? away + " of " + f.fleet.length + (f.fleet.length === 1 ? " pilot" : " pilots") + " away" : "everyone's home") + "</div>");
+		if (fleetJobs(f, null).length) { html.push(pushMarkup()); }
+		f.fleet.forEach(function(e) {
+			var c = e.character;
+			html.push("<div class='route-pilot'><b>" + esc(c.characterName) + "</b> in <a href='.?system=" + encodeURIComponent(nameOf(e.start)) + "'>" + esc(nameOf(e.start)) + "</a>");
+			if (e.home) { html.push(" <span class='route-dim'>· home</span></div>"); return; }
+			if (!e.route) {
+				html.push(" <span class='route-bad'>· no way home" + (e.hint ? ": a hole on the way is too small, set Ship to " + esc(SHIPS[e.hint].label) + " if they're flying one" : "") + "</span></div>");
+				return;
+			}
+			var j = routeJumps(e.route);
+			html.push(" · " + j + (j === 1 ? " jump" : " jumps") + (waypoints(e.route).length ? "" : " <span class='route-dim'>(holes only, no waypoints)</span>") + "</div>");
+			html.push(legsMarkup(e.route, warn));
+		});
+		html.push(footMarkup(warn.list, f.opts));
+		$out.html(html.join(""));
+		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
+	}
+
+	/** The route's legs as system squares, then the wormhole hops to take. Dangerous systems go into warn. */
+	function legsMarkup(route, warn) {
+		var html = [], holes = [], o = route.opts, warned = warn.seen, warnings = warn.list;
 		route.legs.forEach(function(leg, li) {
 			var end = leg.path[leg.path.length - 1];
 			html.push("<div class='route-leg'><span class='route-stop'>" + (route.legs.length > 1 ? (li + 1) + ". " : "") + esc(leg.stop.label) + ": " +
@@ -800,12 +886,16 @@ var routePlanner = (function() {
 			html.push("</span></div>");
 		});
 		if (holes.length) { html.push("<div class='route-holes'>" + holes.join("<br/>") + "</div>"); }
+		return html.join("");
+	}
+
+	function footMarkup(warnings, o) {
+		var html = [];
 		if (warnings.length) {
 			html.push("<div class='route-warn'><b>Watch out</b>" + (SAFETY[o.safety] === 0 ? " (Fastest mode ignores these)" : " (no way round, or it's quicker through)") + "<br/>" + warnings.join("<br/>") + "</div>");
 		}
 		html.push("<div class='route-data route-dim'>" + esc(dataLine()) + "</div>");
-		$out.html(html.join(""));
-		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
+		return html.join("");
 	}
 
 	// --- Who gets the route ---
@@ -833,8 +923,23 @@ var routePlanner = (function() {
 	function pushTargets() {
 		return recipients().filter(function(r) { return r.ticked; }).map(function(r) { return r.character; });
 	}
+	/**
+	 * RTB's waypoint jobs: [{c, wps}] for pilots with a route that has gate
+	 * waypoints, limited to the ticked ones when ticked ({characterID: bool}) is given.
+	 */
+	function fleetJobs(f, ticked) {
+		return f.fleet.filter(function(e) { return e.route && (!ticked || ticked[e.character.characterID]); })
+			.map(function(e) { return { c: e.character, wps: waypoints(e.route) }; })
+			.filter(function(j) { return j.wps.length; });
+	}
 	function pushMarkup() {
 		var list = recipients();
+		// RTB: only the pilots who have a way home to send; each gets their own.
+		if (state.route && state.route.fleet) {
+			var need = {};
+			fleetJobs(state.route, null).forEach(function(j) { need[j.c.characterID] = true; });
+			list = list.filter(function(r) { return need[r.character.characterID]; });
+		}
 		if (!list.length) { return "<div class='route-push-row route-dim'>Link a character in the tracking bar to send routes to the game.</div>"; }
 		var ticked = list.filter(function(r) { return r.ticked; }).length;
 		return "<div class='route-push-row'><button type='button' class='route-push'" + (ticked ? "" : " disabled") + ">Set waypoints (" + ticked + ")</button> " +
@@ -869,13 +974,24 @@ var routePlanner = (function() {
 	/** Push the route to the ticked characters as waypoints, in order (one character's calls one after another). */
 	function push() {
 		var route = state.route; if (!route) { return; }
-		var wps = waypoints(route);
-		var chars = pushTargets();
-		if (!wps.length) { return; }
-		if (!chars.length) { status("Tick at least one character to send the route to", true); return; }
-		status("Setting " + wps.length + " waypoints for " + chars.length + (chars.length === 1 ? " character" : " characters") + "…");
-		var results = chars.map(function(c) {
-			return wps.reduce(function(p, id, i) {
+		var jobs;
+		if (route.fleet) {
+			var ticked = {};
+			recipients().forEach(function(r) { ticked[r.character.characterID] = r.ticked; });
+			jobs = fleetJobs(route, ticked);
+			if (!jobs.length) { status("Tick at least one pilot to send their way home to", true); return; }
+			status("Setting waypoints home for " + jobs.length + (jobs.length === 1 ? " pilot" : " pilots") + "…");
+		} else {
+			var wps = waypoints(route);
+			var chars = pushTargets();
+			if (!wps.length) { return; }
+			if (!chars.length) { status("Tick at least one character to send the route to", true); return; }
+			jobs = chars.map(function(c) { return { c: c, wps: wps }; });
+			status("Setting " + wps.length + " waypoints for " + chars.length + (chars.length === 1 ? " character" : " characters") + "…");
+		}
+		var results = jobs.map(function(job) {
+			var c = job.c;
+			return job.wps.reduce(function(p, id, i) {
 				return p.then(function() {
 					return new Promise(function(resolve, reject) { tripwire.esi.setDestination(id, c.characterID, i === 0).done(resolve).fail(function(xhr) { reject(xhr && xhr.status); }); });
 				});
@@ -899,7 +1015,6 @@ var routePlanner = (function() {
 		$ship.val(p.ship || "cruiser");
 		if (p.safety) { $w.find(".route-safety").val(p.safety); }
 		if (p.security) { $w.find(".route-sec").val(p.security); }
-		if (p.hub) { $w.find(".route-hub").val(p.hub); }
 		try { var saved = localStorage.getItem(CARGO_KEY); if (saved) { $w.find(".route-cargo-paste").val(saved); } } catch (e) { /* private mode */ }
 		refreshFromPlaceholder();
 		refreshExit();
@@ -909,12 +1024,12 @@ var routePlanner = (function() {
 		$w.on("change", "select", function() {
 			savePrefs();
 			refreshExit();
-			if (state.route && !$(this).hasClass("route-hub")) { replan(); }
+			if (state.route) { replan(); }
 		});
 		$w.on("click", ".route-plan", function(e) { e.preventDefault(); planTo(); });
 		$w.on("change", ".route-from", refreshExit);
 		$w.on("keydown", ".route-to, .route-from", function(e) { if (e.key === "Enter") { e.preventDefault(); planTo(); } });
-		$w.on("click", ".route-resupply", function(e) { e.preventDefault(); resupply(); });
+		$w.on("click", ".route-rtb", function(e) { e.preventDefault(); rtb(); });
 		$w.on("click", ".route-sell", function(e) { e.preventDefault(); sell(); });
 		$w.on("click", ".route-cargo-toggle", function(e) { e.preventDefault(); $w.find(".route-cargo").toggleClass("hidden"); });
 		$w.on("paste", ".route-cargo-paste", function() { setTimeout(sell, 0); });
@@ -936,6 +1051,7 @@ var routePlanner = (function() {
 	/** Plan the last route again with the current settings and data. */
 	function replan() {
 		var r = state.route; if (!r) { return; }
+		if (r.fleet) { rtb(); return; }	// pilots may have moved: read their locations again
 		var stops = r.legs.map(function(l) { return l.stop; });
 		run(r.title, r.start, stops, r.extra);
 	}
@@ -947,6 +1063,6 @@ var routePlanner = (function() {
 		// exposed for tests
 		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
 		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub, hubProblem: hubProblem, hubProblemText: hubProblemText, reachesKspace: reachesKspace,
-		waypoints: waypoints, recipients: recipients, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
+		waypoints: waypoints, recipients: recipients, homeSystems: homeSystems, planFleet: planFleet, fleetJobs: fleetJobs, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
 	};
 })();
