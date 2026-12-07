@@ -55,6 +55,7 @@ if ($action === 'resolve') {
 	}
 
 	$pilots = tp_intel_pilots($lines, $resolved, TP_INTEL_MAX_PILOTS, $structureTypes);
+	$orgs = tp_intel_orgs($lines, $resolved, $structureTypes);
 
 	$aff = tp_esi_affiliation(array_column($pilots, 'id'));
 	$orgIDs = array();
@@ -75,7 +76,7 @@ if ($action === 'resolve') {
 		if ($hit) $p['war'] = array('id' => $hit['war'], 'live' => $hit['started'] !== null && $hit['started'] <= time());
 	}
 	unset($p);
-	tp_json_out(array('pilots' => $pilots, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
+	tp_json_out(array('pilots' => $pilots, 'orgs' => $orgs, 'structures' => $structures, 'system' => $system, 'systemAsked' => $systemIn, 'lines' => count($lines), 'max' => TP_INTEL_MAX_PILOTS));
 }
 
 if ($action === 'structures') {

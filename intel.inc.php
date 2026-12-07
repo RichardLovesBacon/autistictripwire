@@ -692,3 +692,41 @@ function tp_intel_summarise_org_stats($stats) {
 	}
 	return $out;
 }
+
+/**
+ * Corporations and alliances named in a paste on their own: a name copied
+ * from a Character Information window ("Pandemic Horde Inc." or
+ * "Goonswarm Federation [CONDI]"), or a list of them. Lines that are pilots,
+ * D-Scan or structures are left out, so an overview's Corporation column
+ * doesn't list every pilot's corp again; a lone name that is both a pilot
+ * and a corp or alliance is both.
+ * Returns list of array('kind' => 'corporation'|'alliance', 'id', 'name').
+ */
+function tp_intel_orgs(array $lines, array $resolved, array $skipTypes = array(), $max = 20) {
+	$chars = isset($resolved['characters']) ? $resolved['characters'] : array();
+	$types = isset($resolved['inventory_types']) ? $resolved['inventory_types'] : array();
+	$kinds = array('corporation' => 'corporations', 'alliance' => 'alliances');
+	$out = array();
+	foreach ($lines as $line) {
+		if (isset($line['typeID'])) continue;
+		$single = strpos($line['raw'], "\t") === false;
+		$skip = false;
+		foreach ($line['cells'] as $cell) {
+			$k = mb_strtolower($cell);
+			if (isset($types[$k]) && isset($skipTypes[$types[$k]['id']])) { $skip = true; break; }
+			if (isset($chars[$k]) && !$single) { $skip = true; break; }
+		}
+		if ($skip) continue;
+		foreach ($line['cells'] as $cell) {
+			$k = mb_strtolower($cell);
+			if (isset($chars[$k]) && $single && !isset($resolved['corporations'][$k]) && !isset($resolved['alliances'][$k])) continue 2;
+			foreach ($kinds as $kind => $cat) {
+				if (!isset($resolved[$cat][$k])) continue;
+				$o = $resolved[$cat][$k];
+				$key = $kind . ':' . $o['id'];
+				if (!isset($out[$key]) && count($out) < $max) $out[$key] = array('kind' => $kind, 'id' => (int) $o['id'], 'name' => $o['name']);
+			}
+		}
+	}
+	return array_values($out);
+}

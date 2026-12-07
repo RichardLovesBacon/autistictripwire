@@ -46,8 +46,8 @@ function tp_intel_markup($panel = false) {
 	$rows = $panel ? 3 : 8;
 	?>
 <div class="tp-tool tp-intel" data-tp-intel>
-	<?php if (!$panel): ?><label>Paste from Local, the overview, D-Scan, a fleet window or chat. One pilot per line, and a ship on the same line is picked up too. Structures from D-Scan or the overview are listed with their owners.</label><?php endif; ?>
-	<textarea class="tp-intel-paste" rows="<?= $rows ?>" spellcheck="false" aria-label="Pilots or structures to look up" placeholder="Paste pilots from Local or the overview, or structures from D-Scan or the overview (Ctrl+V)."></textarea>
+	<?php if (!$panel): ?><label>Paste from Local, the overview, D-Scan, a fleet window or chat. One pilot per line, and a ship on the same line is picked up too. Structures from D-Scan or the overview are listed with their owners, and a corporation or alliance name (from Show Info) opens its intel card.</label><?php endif; ?>
+	<textarea class="tp-intel-paste" rows="<?= $rows ?>" spellcheck="false" aria-label="Pilots or structures to look up" placeholder="Paste pilots from Local or the overview, structures from D-Scan or the overview, or a corporation or alliance name (Ctrl+V)."></textarea>
 	<div class="tp-actions">
 		<button class="tp-intel-go" type="button">Look up</button>
 		<label class="tp-check"><input type="checkbox" class="tp-intel-auto" checked> Look up on paste</label>
@@ -55,6 +55,7 @@ function tp_intel_markup($panel = false) {
 		<label class="tp-check" title="The system the paste is from. Structure owners and the groups active there are read from its killmails. Leave it empty to use your scout's system or the one you're viewing.">System <input type="text" class="tp-intel-system" size="12" spellcheck="false" aria-label="System the paste is from"></label>
 		<span class="tp-intel-status tp-status" role="status"></span>
 	</div>
+	<div class="tp-intel-orgs hidden"></div>
 	<div class="tp-intel-orgcard hidden"></div>
 	<table class="tp-intel-structs tp-table hidden">
 		<thead><tr>

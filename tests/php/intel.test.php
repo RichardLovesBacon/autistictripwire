@@ -262,5 +262,24 @@ $os = tp_intel_summarise_org_stats(null);
 check(!$os['known'] && $os['topPilots'] === array() && $os['avgGang'] === null, 'org stats: empty answer');
 
 
+// ---- Corporations and alliances named on their own (Show Info) ----
+$or = array(
+	'corporations' => array('pandemic horde inc.' => r(98388312, 'Pandemic Horde Inc.'), 'some corp' => r(98000001, 'Some Corp'), 'twin' => r(98000077, 'Twin')),
+	'alliances' => array('goonswarm federation' => r(1354830081, 'Goonswarm Federation')),
+	'characters' => array('chribba' => r(196379789, 'Chribba'), 'twin' => r(5005, 'Twin')),
+	'inventory_types' => array('astrahus' => r(35832, 'Astrahus'), 'loki' => r(29990, 'Loki')),
+);
+$o = tp_intel_orgs(tp_intel_lines("Pandemic Horde Inc."), $or);
+check($o === array(array('kind' => 'corporation', 'id' => 98388312, 'name' => 'Pandemic Horde Inc.')), 'orgs: a corp name on its own', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Goonswarm Federation [CONDI]\n  Pandemic Horde Inc.  \nGoonswarm Federation"), $or);
+check(count($o) === 2 && $o[0]['kind'] === 'alliance' && $o[0]['id'] === 1354830081 && $o[1]['id'] === 98388312, 'orgs: ticker stripped, list, no duplicates', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Chribba\n12 km\tChribba\tLoki\tSome Corp"), $or);
+check($o === array(), 'orgs: pilots and their overview corp column are not listed', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Astrahus\tMy Hole\tSome Corp\n35832\tA\tAstrahus\t-"), $or, array(35832 => true));
+check($o === array(), 'orgs: structure owners and D-Scan lines are not listed', json_encode($o));
+$o = tp_intel_orgs(tp_intel_lines("Twin"), $or);
+check(count($o) === 1 && $o[0]['id'] === 98000077, 'orgs: a lone name that is also a pilot still counts', json_encode($o));
+check(count(tp_intel_pilots(tp_intel_lines("Twin"), $or)) === 1, 'orgs: ...and stays a pilot too');
+
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
