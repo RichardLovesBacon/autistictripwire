@@ -1,0 +1,25 @@
+/* One status chip per chain map system (app/js/node-status.js): intel,
+   live kills, fleet and recorded mass share it. Coloured by the most urgent. */
+#chainMap .node-status {
+	display: inline-block;
+	min-width: 14px;
+	padding: 0 4px;
+	margin-right: 3px;
+	border-radius: 3px;
+	font-size: 10px;
+	line-height: 14px;
+	font-weight: bold;
+	text-align: center;
+	white-space: nowrap;
+	vertical-align: top;
+	color: var(--n-000);
+	background: var(--n-500, #777);
+	cursor: default;
+}
+#chainMap .node-status.clickable { cursor: pointer; }
+#chainMap .node-status small { font-size: 9px; font-weight: normal; opacity: .85; }
+#chainMap .node-status.status-danger { background: var(--data-danger); }
+#chainMap .node-status.status-warn   { background: var(--data-warn); }
+#chainMap .node-status.status-good   { background: var(--data-good); }
+#chainMap .node-status.status-info   { background: var(--data-info); }
+#chainMap .node-status.status-muted  { opacity: .7; }

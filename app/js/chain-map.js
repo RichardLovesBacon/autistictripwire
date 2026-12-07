@@ -578,6 +578,7 @@ var chain = new function() {
 			if (tripwire.liveKills) { tripwire.liveKills.render(); } // live kill badges (live-kills.js)
 			if (tripwire.fleet) { tripwire.fleet.renderMap(); } // fleet member badges (fleet.js)
 			if (tripwire.rolling) { tripwire.rolling.renderMap(); } // recorded mass badges (rolling.js)
+			if (tripwire.nodeStatus) { tripwire.nodeStatus.render(); } // the one chip per system those report into (node-status.js)
 			//this.map.draw(this.newView(data.map), this.options); // 150ms
 
 //			this.renderer.lines(data); // 300ms

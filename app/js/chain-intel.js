@@ -206,40 +206,29 @@ tripwire.chainIntel = (function() {
 	// --- Chain map badges ---
 
 	function render() {
-		if (typeof document === "undefined" || typeof $ === "undefined") { return; }
-		var all = entries(), now = Date.now();
-		$("#chainMap .node-intel").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } }).remove();
-		$("#chainMap [data-nodeid]").each(function() {
-			var id = this.getAttribute("data-nodeid"), entry = all[id];
+		if (!tripwire.nodeStatus) { return; }
+		var all = entries(), now = Date.now(), items = [];
+		var LEVEL = { danger: "danger", caution: "warn", target: "good" };
+		Object.keys(all).forEach(function(id) {
+			var entry = all[id];
 			if (!entry || !entry.pilots || !entry.pilots.length) { return; }
-			var sum = summarise(entry.pilots);
-			var $b = $("<span class='node-intel'></span>")
-				.addClass("intel-" + sum.level)
-				.toggleClass("stale", now - entry.at > STALE_AGE)
-				.attr("data-systemid", id)
-				.attr("data-tooltip", tooltip(entry, now))
-				.text(sum.total);
-			$b.attr("data-tooltip", $b.attr("data-tooltip").replace("<small>Click to open in the Intel pane</small>", "<small>Click to open in the Intel pane, right-click to clear</small>"));
-			var $icons = $(this).find(".nodeIcons > div").last();
-			($icons.length ? $icons : $(this)).prepend($b);
-			if (typeof Tooltips !== "undefined") { Tooltips.attach($b); }
+			var sum = summarise(entry.pilots), stale = now - entry.at > STALE_AGE;
+			items.push({
+				nodeid: id,
+				level: stale ? "muted" : LEVEL[sum.level],
+				label: "\u25C9" + sum.total,
+				tooltip: tooltip(entry, now).replace("<small>Click to open in the Intel pane</small>", "<small>Click to open in the Intel pane, right-click to clear</small>"),
+				click: function() {
+					var e = entries()[id];
+					if (e && window.tpIntel && window.tpIntel.show) { window.tpIntel.show(e); }
+				},
+				context: function() { clear(id); }
+			});
 		});
+		tripwire.nodeStatus.set("intel", items);
 	}
 
 	if (typeof document !== "undefined" && typeof $ !== "undefined") {
-		$(document).on("click", "#chainMap .node-intel", function(e) {
-			e.preventDefault();
-			e.stopPropagation();
-			var entry = entries()[this.getAttribute("data-systemid")];
-			if (entry && window.tpIntel && window.tpIntel.show) { window.tpIntel.show(entry); }
-		});
-		// Right-click a badge to clear it (for the whole mask).
-		$(document).on("contextmenu", "#chainMap .node-intel", function(e) {
-			e.preventDefault();
-			e.stopPropagation();
-			if (typeof Tooltips !== "undefined" && Tooltips.close) { Tooltips.close(); }
-			clear(this.getAttribute("data-systemid"));
-		});
 		// Re-render as badges age.
 		setInterval(render, 60 * 1000);
 		window.tpIntelHooks = { start: start, result: result };

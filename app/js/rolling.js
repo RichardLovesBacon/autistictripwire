@@ -293,8 +293,9 @@ tripwire.rolling = (function() {
 	// --- Chain map badges ---
 
 	function renderMap() {
-		if (typeof document === "undefined") { return; }
-		$("#chainMap .chain-mass").remove();
+		if (!tripwire.nodeStatus) { return; }
+		var LEVEL = { critical: "danger", destab: "warn", stable: "muted" };
+		var items = [];
 		Object.keys(summary).forEach(function(id) {
 			var s = summary[id], c = connection(id);
 			if (!c || !c.type.mass || !s.used) { return; }
@@ -305,11 +306,10 @@ tripwire.rolling = (function() {
 			var tip = "Recorded " + kt(s.used) + " of ~" + kt(c.type.mass) + (c.inferred ? " (inferred type)" : "") +
 				" in " + s.jumps + " jump" + (s.jumps === 1 ? "" : "s") + "<br>Remaining about " + range(e) +
 				(stageRank(implied.sure) > stageRank(c.wormhole.mass) ? "<br><b>Should be " + implied.sure + " by now</b>: check Show Info" : "") +
-				"<br>Right click: Mass for the rolling plan";
-			var $el = $("<span class='chain-mass " + esc(cls) + "' data-tooltip='" + esc(tip) + "'>" + pct + "%</span>");
-			$("#chainMap [data-sigid='" + id + "'] .nodeType").append($el);
-			if (typeof Tooltips !== "undefined") { Tooltips.attach($el); }
+				"<br>Right click the system: Mass for the rolling plan";
+			items.push({ sigid: id, level: LEVEL[cls] || "muted", label: "\u21C5" + pct + "%", tooltip: tip });
 		});
+		tripwire.nodeStatus.set("mass", items);
 	}
 
 	// --- Mass dialog: estimate and rolling plan ---
