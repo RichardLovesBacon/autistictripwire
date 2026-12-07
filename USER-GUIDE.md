@@ -49,35 +49,73 @@ and Structures on the right.
 
 ## Chain map and signatures
 
-Paste your probe scanner results into Signatures as usual. Holes you jump
-through are added to the chain on their own. On the map:
+Paste your probe scanner results into Signatures as usual. The list sorts
+itself by sig ID after each paste. Holes you jump through are added to the
+chain on their own.
 
-- **☠ badge:** player kills in that system in the last hour (red under 10
-  minutes old). A kill anywhere on the chain also pops a red alert. Turn these
-  off under Settings → Chain Map Settings.
+Each system on the map can have a small **status tag** on its top-right
+corner, so it never covers the system's class or name. The tag holds a
+segment for each thing going on there, most urgent first. It shows up to
+three segments, and "+2" means two more. Hover over a segment for its
+details.
+
+- **☠ kills:** player kills in that system in the last hour (red under 10
+  minutes old). Click for the system on zKillboard. A kill anywhere on the
+  chain also pops a red alert. Turn these off under Settings → Chain Map
+  Settings.
+- **◉ intel:** pilot counts pasted by a scout, red, amber or green (see
+  Intel). Click to open them in Intel again.
+- **⇅ mass:** how much of the hole's mass our logged jumps have used. It shows
+  only once the hole is half used, or is (or should be) destab or crit. Lower
+  figures are in the Mass dialog (see Rolling holes).
+- **⚑ fleet:** our fleet members in that system (from the Fleet panel).
 - **⚔ / ☣ / ⛏:** a sov fight coming up, an incursion, or a skyhook that can be
   raided (red while its window is open). Hover for details.
-- **⚑ badge:** our fleet members in that system (from the Fleet panel).
-- **Intel badge:** red, amber or green pilot counts pasted by a scout (see
-  Intel).
-- **Mass badge on a connection:** how much of the hole's mass our logged
-  jumps have used (see Rolling holes).
 
 Right-click a system for more, including **Mass** and clearing intel.
 
 ## Intel
 
-Paste names from Local, the overview, a fleet window or chat into Intel. Each
-pilot gets their zKillboard record, how old the character is, how long
-they've been in their corp, and tags such as **War target**, **New char** or
-**Cyno**. The **members** button beside a corp shows who joined and left it
-recently, from EVE Who.
+Paste anything EVE lets you copy into Intel:
+
+- Local, the overview, D-Scan, a fleet window, chat lines and links.
+- A kill report.
+- A single pilot, corp or alliance name, from Show Info or Character
+  Information.
+- zKillboard and EVE Who links.
+
+What you get:
+
+- **Pilots** each get their zKillboard record, how old the character is, how
+  long they've been in their corp, and tags such as **War target**, **New
+  char** or **Cyno**.
+- **Flies with** lists the corps and alliances each pilot most often kills
+  alongside.
+- **Structures** (citadels, refineries, POSes, customs offices, from the
+  overview or D-Scan) are listed with their owner. The owner comes from the
+  overview's Corporation and Alliance columns when the paste has them, and
+  otherwise from recent killmails in the system. Set the **System** box when
+  the paste is from somewhere other than where your scout or you are viewing.
+  The groups active in that system on killmails are listed too.
+- **Corps and alliances** in the paste are listed. Click one, or paste its
+  name on its own, for its card:
+  - members, CEO or executor, founding date, and danger;
+  - kills this week, top pilots, where it hunts and what it flies;
+  - who it **flies with** and who it **shoots**;
+  - earlier alliances and member corps.
+- The **members** button beside a corp shows who joined and left it recently,
+  from EVE Who.
 
 **Scouting:** click the magnifier on your character's card (the dropdown
-under the portrait) to make it the scout. Everything you paste into Intel is
-then pinned to the system you're in, as a badge on the chain map that the
-whole mask sees for two hours. Red means someone dangerous is there, green
-means likely targets.
+under the portrait) to make it the scout. Pastes of who's around (Local, the
+overview, D-Scan, a fleet window) are then pinned to the system you're in, as
+intel on the chain map that the whole mask sees for two hours. Red means
+someone dangerous is there, green means likely targets.
+
+A **kill report** or **chat** paste is looked up the same way but is never
+pinned. A kill report is a past fight, maybe somewhere else, and its corps and
+alliances are the pilots' current ones. Chat names the people reporting as
+well as the hostiles.
 
 ## Price check
 
@@ -94,12 +132,14 @@ Turnur connections, steering round camps, smartbombers and gank spots.
 - **Plan** goes from where your character is to the **To** box. **Sell**
   takes your pasted cargo hold and routes it to the best buyer (blue loot to
   Sleeper buyers, Rampancy Data Dumps to their NPC buyers, the rest to the best hub).
-  **RTB** (return to base) plans a way home to the chain tab's system for
-  every tracked pilot, from wherever each one is. **Set waypoints** then sends
-  each ticked pilot their own route.
+  **RTB** (return to base) plans a way home to the open chain tab's system
+  for each of your linked pilots, from wherever each one is. Tick the pilots
+  you want to send home (nobody is ticked to start with) and click **Set
+  destination**: each gets their own route. A tab with no system set needs
+  one first (edit the tab).
 - Under the route it says why it chose that way and what it avoided.
-- **Set waypoints** sends it to the ticked characters' autopilot. Wormhole
-  hops are listed as "Take ABC-123 in X to Y".
+- **Set waypoints** sends a Plan or Sell route to the ticked characters'
+  autopilot. Wormhole hops are listed as "Take ABC-123 in X to Y".
 
 ## Fleet
 
@@ -149,8 +189,9 @@ with the ship they were in.
   fresh refit can take up to an hour to show; clicking Higgs overrides it.
   Hot or cold is always yours to set, because EVE doesn't say whether a module
   is running.
-- **Mass badge:** each connection shows how much of its mass has been used.
-  Hover for the remaining range.
+- **⇅ on the map:** the hole's system tag shows how much of its mass has been
+  used, once it's past half or is (or should be) destab or crit. Hover for the
+  remaining range.
 - **Mass dialog:** right-click a system, then **Mass**. It shows the jump log,
   the mass left, and a **Rolling plan**. Pick the **Home side** and who is
   rolling. The plan lists each wave, who jumps hot or cold, and keeps every

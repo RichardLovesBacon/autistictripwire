@@ -387,6 +387,7 @@ var routePlanner = (function() {
 		scan: {}, scanAt: {},
 		eveScout: [], eveScoutAt: 0,
 		route: null, request: 0,
+		rtbPicks: {},	// RTB: characterID -> ticked for Set destination
 		// What the last plan had to go on, shown under the route.
 		sources: { activity: null, eveScout: null, scanned: 0, scanError: null, live: null }
 	};
@@ -700,9 +701,9 @@ var routePlanner = (function() {
 		return String(tab.systemID).split(",").map(function(x) { return +x; }).filter(function(x) { return x > 0; });
 	}
 
-	/** Tracked characters whose location is known. */
+	/** Linked characters whose location is known, tracked ones first. */
 	function fleetPilots() {
-		return recipients().filter(function(r) { return r.tracked && r.character.systemID; }).map(function(r) { return r.character; });
+		return recipients().filter(function(r) { return r.character.systemID; }).map(function(r) { return r.character; });
 	}
 
 	/**
@@ -723,12 +724,12 @@ var routePlanner = (function() {
 		});
 	}
 
-	/** Return to base: a route home from wherever each tracked pilot is. */
+	/** Return to base: a route home from wherever each linked pilot is. Nobody is sent anything until ticked. */
 	function rtb() {
 		var homes = homeSystems();
 		if (!homes.length) { status("RTB goes to this chain tab's home system: edit the tab and give it one", true); return; }
 		var pilots = fleetPilots();
-		if (!pilots.length) { status("No tracked pilots with a known location. Link and track characters in the tracking bar.", true); return; }
+		if (!pilots.length) { status("No linked pilots with a known location. Link characters in the tracking bar.", true); return; }
 		var title = "RTB to " + homes.map(nameOf).join(" / ");
 		plan(function(graph, o) {
 			var fleet = planFleet(graph, pilots, homes, o);
@@ -838,17 +839,20 @@ var routePlanner = (function() {
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
 	}
 
-	/** RTB: one section per tracked pilot, each with its own way home. */
+	/** RTB: one section per pilot, each with its own way home and a tick box for Set destination. */
 	function renderFleet(f) {
 		var $out = $("#routeWidget .route-result");
 		if (typeof Tooltips !== "undefined") { Tooltips.detach($out.find("[data-tooltip]")); }
 		var html = [], warn = { seen: {}, list: [] };
 		var away = f.fleet.filter(function(e) { return !e.home; }).length;
 		html.push("<div class='route-head'><b>" + esc(f.title) + "</b> · " + (away ? away + " of " + f.fleet.length + (f.fleet.length === 1 ? " pilot" : " pilots") + " away" : "everyone's home") + "</div>");
-		if (fleetJobs(f, null).length) { html.push(pushMarkup()); }
+		var sendable = {};
+		fleetJobs(f, null).forEach(function(j) { sendable[j.c.characterID] = true; });
+		if (Object.keys(sendable).length) { html.push(pushMarkup()); }
 		f.fleet.forEach(function(e) {
-			var c = e.character;
-			html.push("<div class='route-pilot'><b>" + esc(c.characterName) + "</b> in <a href='.?system=" + encodeURIComponent(nameOf(e.start)) + "'>" + esc(nameOf(e.start)) + "</a>");
+			var c = e.character, id = c.characterID;
+			var box = sendable[id] ? "<input type='checkbox' class='route-rtb-check' data-characterid='" + esc(id) + "'" + (state.rtbPicks[id] ? " checked" : "") + "> " : "";
+			html.push("<div class='route-pilot'><label>" + box + "<b>" + esc(c.characterName) + "</b></label> in <a href='.?system=" + encodeURIComponent(nameOf(e.start)) + "'>" + esc(nameOf(e.start)) + "</a>");
 			if (e.home) { html.push(" <span class='route-dim'>· home</span></div>"); return; }
 			if (!e.route) {
 				html.push(" <span class='route-bad'>· no way home" + (e.hint ? ": a hole on the way is too small, set Ship to " + esc(SHIPS[e.hint].label) + " if they're flying one" : "") + "</span></div>");
@@ -933,13 +937,14 @@ var routePlanner = (function() {
 			.filter(function(j) { return j.wps.length; });
 	}
 	function pushMarkup() {
-		var list = recipients();
-		// RTB: only the pilots who have a way home to send; each gets their own.
+		// RTB: the tick boxes are on each pilot's line; nobody is ticked to start with.
 		if (state.route && state.route.fleet) {
-			var need = {};
-			fleetJobs(state.route, null).forEach(function(j) { need[j.c.characterID] = true; });
-			list = list.filter(function(r) { return need[r.character.characterID]; });
+			var n = fleetJobs(state.route, state.rtbPicks).length;
+			return "<div class='route-push-row'><button type='button' class='route-push'" + (n ? "" : " disabled") + ">Set destination (" + n + ")</button> " +
+				"<a href='#' class='route-rtb-all'>all</a> · <a href='#' class='route-rtb-none'>none</a> " +
+				"<span class='route-dim'>Tick the pilots to send home; each gets their own route.</span></div>";
 		}
+		var list = recipients();
 		if (!list.length) { return "<div class='route-push-row route-dim'>Link a character in the tracking bar to send routes to the game.</div>"; }
 		var ticked = list.filter(function(r) { return r.ticked; }).length;
 		return "<div class='route-push-row'><button type='button' class='route-push'" + (ticked ? "" : " disabled") + ">Set waypoints (" + ticked + ")</button> " +
@@ -976,9 +981,7 @@ var routePlanner = (function() {
 		var route = state.route; if (!route) { return; }
 		var jobs;
 		if (route.fleet) {
-			var ticked = {};
-			recipients().forEach(function(r) { ticked[r.character.characterID] = r.ticked; });
-			jobs = fleetJobs(route, ticked);
+			jobs = fleetJobs(route, state.rtbPicks);
 			if (!jobs.length) { status("Tick at least one pilot to send their way home to", true); return; }
 			status("Setting waypoints home for " + jobs.length + (jobs.length === 1 ? " pilot" : " pilots") + "…");
 		} else {
@@ -1038,6 +1041,17 @@ var routePlanner = (function() {
 			setPick(this.getAttribute("data-characterid"), this.checked);
 			var n = $w.find(".route-recipient-check:checked").length;
 			$w.find(".route-push").text("Set waypoints (" + n + ")").prop("disabled", !n);
+		});
+		// RTB picks live for the session only, so a new RTB never sends anyone by default.
+		$w.on("change", ".route-rtb-check", function() {
+			state.rtbPicks[this.getAttribute("data-characterid")] = this.checked;
+			refreshPushRow();
+		});
+		$w.on("click", ".route-rtb-all, .route-rtb-none", function(e) {
+			e.preventDefault();
+			var on = $(this).hasClass("route-rtb-all");
+			$w.find(".route-rtb-check").each(function() { this.checked = on; state.rtbPicks[this.getAttribute("data-characterid")] = on; });
+			refreshPushRow();
 		});
 		$w.on("click", ".route-sys", function() { var id = this.getAttribute("data-systemid"); if (id && tripwire.systemChange) { tripwire.systemChange(id); } });
 		$w.on("click", ".route-reload", function(e) {

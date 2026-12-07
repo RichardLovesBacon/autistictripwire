@@ -228,6 +228,8 @@ describe('Route planner', () => {
 		// Waypoints stop at the k-space side of the hole; the hop is shown, not set.
 		assert.deepStrictEqual(rp.fleetJobs({ fleet: fleet }, null).map((j) => [j.c.characterID, j.wps]), [[1, [id('Jita')]]]);
 		assert.deepStrictEqual(rp.fleetJobs({ fleet: fleet }, { 1: false }), []);
+		assert.deepStrictEqual(rp.fleetJobs({ fleet: fleet }, {}), [], 'nobody is sent anything until ticked');
+		assert.deepStrictEqual(rp.fleetJobs({ fleet: fleet }, { 1: true, 2: true }).map((j) => j.c.characterID), [1]);
 
 		const small = rp.planFleet(rp.buildGraph(gates(), holes({ jump: 5e6 })), pilots.slice(0, 1), [J], base());
 		assert.strictEqual(small[0].route, null);
