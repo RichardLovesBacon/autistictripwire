@@ -150,8 +150,8 @@ it doesn't drop off in six months.
    | `esi-search.search_structures.v1` | Searching EVE for characters, corps and alliances to add to a mask. Asked for when someone logs in to Tripwire | `ENABLE_SEARCH_SCOPE` |
    | `esi-characters.read_corporation_roles.v1`, `esi-characters.read_titles.v1` | Checking a CEO or director's roles when they register a corporation account | Always on, asked only then |
    | `esi-corporations.read_structures.v1`, `esi-characters.read_notifications.v1` | Structures panel: timers, attack alerts, fuel | `ENABLE_STRUCTURE_SCOPES` |
-   | `esi-fleets.read_fleet.v1`, `esi-fleets.write_fleet.v1` | Fleet panel: roster, fleet badges on the map, **Build fleet** | `ENABLE_FLEET_SCOPES` |
-   | `esi-assets.read_assets.v1` | Wormhole rolling: whether a ship has a prop mod or Higgs Anchor fitted | `ENABLE_ASSET_SCOPE` |
+   | `esi-fleets.read_fleet.v1`, `esi-fleets.write_fleet.v1` | Fleet panel: roster, fleet members on the chain map, doctrine check, **Build fleet**; the rolling planner's pilots | `ENABLE_FLEET_SCOPES` |
+   | `esi-assets.read_assets.v1` | Wormhole rolling: whether a ship has a prop mod or Higgs Anchor fitted, shared with fleet mates on the mask | `ENABLE_ASSET_SCOPE` |
 
 4. Keep the page open. You need its **Client ID** and **Secret Key** next.
 
@@ -406,10 +406,12 @@ which characters are being read, and why any are not.
 
 ## Fleet management
 
-The Fleet panel shows the fleet a tracked boss character is running to
-everyone on the mask, marks fleet members on the chain map, counts the fleet
-by role and hull, checks it against a doctrine, and builds fleets from shared
-templates (details in the [README](README.md#fleet-management)). It needs the
+The Fleet panel shows every fleet a tracked boss character is running to
+everyone on the mask and marks fleet members on the chain map. For the fleet
+a member is bossing themselves, it also counts the fleet by role and hull,
+checks it against a doctrine, and builds fleets from shared templates; other
+fleets on the mask are view only (details in the
+[README](README.md#fleet-management)). It needs the
 two fleet scopes and `ENABLE_FLEET_SCOPES=true` (see
 [Turning on new features](#turning-on-new-features-after-an-update)). Only the
 characters that boss fleets need re-adding.
@@ -422,9 +424,10 @@ your backups.
 
 Tripwire logs every jump a tracked character makes through a mapped hole,
 shows how much of the hole's mass is used on the chain map, and plans who
-jumps hot or cold to close it (details in the
-[README](README.md#rolling-wormholes-and-mass)). That part needs nothing set
-up.
+jumps hot or cold to close it, with a Rolling HUD to keep open while rolling
+(details in the [README](README.md#rolling-wormholes-and-mass)). That part
+needs nothing set up. The plan uses the pilots in the fleet the member is
+bossing, so it needs the fleet scopes too (see [Fleet management](#fleet-management)).
 
 Fit detection is optional. With the assets scope and
 `ENABLE_ASSET_SCOPE=true`, Tripwire reads each tracked character's current
@@ -433,6 +436,11 @@ Members re-add their characters to turn it on. Without it, they set
 **Higgs** by hand and prop mods are counted as a 100MN (500MN on capitals).
 ESI caches assets for up to an hour, so a fresh refit can take a while to
 show.
+
+Each fit read, and each member's Higgs and jumping-hot settings, are shared
+with the mask they have open, so a fleet boss on another account plans their
+ship correctly. The fits are kept in the `character_fits` table, which the
+`migrate` step creates.
 
 ## Layout and look
 
@@ -447,7 +455,7 @@ is replaced once by the new default.
 ## Live kill feed
 
 The `killfeed` container reads zKillboard's live kill stream into the
-database for the chain map's kill badges and alerts and the Route panel's camp
+database for the chain map's ☠ kill counts and alerts and the Route panel's camp
 check (details in the [README](README.md#live-kill-feed)). It starts with the
 stack; there is nothing to configure. It keeps 24 hours of kills; set
 `KILLFEED_KEEP_HOURS` in `.env` to change that. Check it with
@@ -457,8 +465,9 @@ logs how many kills it stored.
 ## Map and pilot intel
 
 Sovereignty, sov fights, incursions and raidable skyhooks on the chain map,
-war targets and pilot history in Intel, and corp member lists from EVE Who
-all come from public data, so there's nothing to set up (details in the
+war targets and pilot history in Intel, structure owners and corp/alliance
+cards from zKillboard killmails, and corp member lists from EVE Who all come
+from public data, so there's nothing to set up (details in the
 [README](README.md#where-the-intel-comes-from)). The `cron` container
 refreshes the list of running wars every hour. Check it with
 `docker compose logs cron | grep wars`.
@@ -519,7 +528,7 @@ What's up to you:
   `docker compose logs mysql migrate`. If you changed the passwords in `.env`
   after the first start, the database still has the old ones: put the old
   `.env` back.
-- **No kill badges on the map, or the Route panel says the live feed is
+- **No ☠ kill counts on the map, or the Route panel says the live feed is
   down.** Run `docker compose logs killfeed`. It should log stored kills every
   10 minutes.
 - **The universe data update logs `cannot write`.** The `migrate` step didn't

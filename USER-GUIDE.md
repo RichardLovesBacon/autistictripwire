@@ -38,6 +38,8 @@ By default every panel fits in the window: System, Signatures and Price
 check on the left, the chain map over Intel in the middle, and Route, Fleet
 and Structures on the right.
 
+![The default layout: System, Signatures and Price check on the left, the chain map over Intel in the middle, Route, Fleet and Structures on the right](docs/screenshots/main-view.png)
+
 - **Rearrange it:** click the layout icon (top right, "Customize layout").
   Drag panels by their header and resize from the corner. The menu that opens
   lets you tick panels on or off (Comments is off by default) and has
@@ -53,6 +55,8 @@ Paste your probe scanner results into Signatures as usual. The list sorts
 itself by type (Data, Gas, Relic..., holes last) and then by sig ID after
 each paste, and keeps that order until you click another column. Holes you jump through are added to the
 chain on their own.
+
+![The Signatures panel sorted by type: Data, Gas and Relic sites first, unscanned holes last](docs/screenshots/guide/signatures.png)
 
 Each system on the map can have a small **status tag** on its top-left
 corner, so it never covers the system's class or name. The tag holds a
@@ -84,6 +88,8 @@ Paste anything EVE lets you copy into Intel:
 - A single pilot, corp or alliance name, from Show Info or Character
   Information.
 - zKillboard and EVE Who links.
+
+![An Intel lookup of one pilot: tags, corp and alliance with intel buttons, danger and kill stats, and the × that clears the results](docs/screenshots/guide/intel.png)
 
 What you get:
 
@@ -129,16 +135,19 @@ EFT fit to see what they're worth at Jita, Amarr, Dodixie, Rens or Hek.
 Plan a route through gates, every hole on the mask and the public Thera and
 Turnur connections, steering round camps, smartbombers and gank spots.
 
+![RTB in the Route panel: two pilots away from home, one ticked, each with their own route back](docs/screenshots/guide/route-rtb.png)
+
 - **Mode:** Fastest, Balanced or Safest. **Ship** leaves out holes your hull
   can't fit through. **Space** can prefer or insist on highsec.
-- **Plan** goes from where your character is to the **To** box. **Sell**
-  takes your pasted cargo hold and routes it to the best buyer (blue loot to
-  Sleeper buyers, Rampancy Data Dumps to their NPC buyers, the rest to the best hub).
-  **RTB** (return to base) plans a way home to the open chain tab's system
+- **Plan** goes from where your character is to the **To** box.
+- **Sell** takes your pasted cargo hold and routes it to the best buyers:
+  blue loot to Sleeper buyers, Rampancy Data Dumps (red loot) to their NPC
+  buyers, and the rest to the hub that pays most.
+- **RTB** (return to base) plans a way home to the open chain tab's system
   for each of your linked pilots, from wherever each one is. Tick the pilots
-  you want to send home (nobody is ticked to start with) and click **Set
-  destination**: each gets their own route. A tab with no system set needs
-  one first (edit the tab).
+  you want to send home (nobody is ticked to start with, **all** / **none**
+  for quick picks) and click **Set destination**: each gets their own route.
+  A tab with no system set needs one first (edit the tab).
 - Under the route it says why it chose that way and what it avoided.
 - **Set waypoints** sends a Plan or Sell route to the ticked characters'
   autopilot. Wormhole hops are listed as "Take ABC-123 in X to Y".
@@ -148,6 +157,8 @@ Turnur connections, steering round camps, smartbombers and gank spots.
 EVE only shows a fleet to its **boss**, so the Fleet panel works through
 whoever is bossing. The boss needs Tripwire open with that character added;
 everyone else on the mask then sees the fleet too.
+
+![The Fleet panel: your own fleet with doctrine tools and each pilot's ship and fit, and another fleet on the mask shown view only](docs/screenshots/guide/fleet.png)
 
 - **Roster:** every fleet on the mask, everyone's ship and system by wing and
   squad. A ⚑ on the chain map shows where members are. Your own fleet (the
@@ -203,17 +214,22 @@ with the ship they were in.
 - **Mass dialog:** right-click a system, then **Mass**. It shows the jump log,
   the mass left, and a **Rolling plan**. The pilots are the members of the
   fleet you're boss of, so form a fleet first. Pick the **Home side** and
-  untick anyone who isn't rolling.
+  untick anyone who isn't rolling. The plan lists each wave, who jumps hot or
+  cold, and keeps every jump but the last of a wave under the smallest mass
+  that could be left, so the hole can only close on a pilot's jump home.
+  After a wave that might close it, check Show Info, set the hole's stage on
+  the signature, and the plan updates.
+
+  ![The Mass dialog: jump log, mass left, the fleet's pilots with their ships and fits, and the rolling plan in waves](docs/screenshots/guide/mass-dialog.png)
+
 - **Rolling HUD:** **Open HUD** in the rolling plan opens a small window you
   can keep open while you roll. It shows who jumps next, which way and
   **HOT** or **COLD**, and every pilot's jumps for each wave. When Show Info
   says the hole's stability is reduced or critical, click **Reduced** or
   **Critical** and the plan updates for everyone. It also updates by itself as
-  jumps are logged and pilots move. The plan lists each wave, who jumps hot or cold, and keeps every
-  jump but the last of a wave under the smallest mass that could be left, so
-  the hole can only close on a pilot's jump home. After a wave that might
-  close it, check Show Info, set the hole's stage on the signature, and the
-  plan updates.
+  jumps are logged and pilots move.
+
+  ![The Rolling HUD: who jumps next and which way, hot or cold, every pilot's jumps per wave, and the Stable / Reduced / Critical buttons](docs/screenshots/guide/rolling-hud.png)
 
 Jumps are only logged for characters added to Tripwire, so get everyone
 rolling to add theirs.
