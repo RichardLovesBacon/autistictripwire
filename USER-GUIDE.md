@@ -159,6 +159,9 @@ Turnur connections, steering round camps, smartbombers and gank spots.
   for quick picks) and click **Set destination**: each gets their own route.
   A tab with no system set needs one first (edit the tab).
 - Under the route it says why it chose that way and what it avoided.
+- A route through a ganking choke with a live gate camera (Uedama, Sivala,
+  Ahbazon, Ohide, Odin, Esescama) gets a link to the UedamaScout Twitch
+  stream, so you can look before you jump.
 - **Set waypoints** sends a Plan or Sell route to the ticked characters'
   autopilot. Wormhole hops are listed as "Take ABC-123 in X to Y".
 
