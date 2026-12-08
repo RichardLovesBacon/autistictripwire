@@ -66,8 +66,22 @@ describe('Automap - wormhole evaluation', () => {
 			})
 			, [ { initialID: 11, secondaryID: 12 } ]
 		));			
+		it('Several matches come back in signature ID order, unscanned last', () => assert.deepEqual(
+			wormholesForJump(C4, C3, {
+				'10': { initialID: 11, secondaryID: 12 },
+				'20': { initialID: 21, secondaryID: 22 },
+				'30': { initialID: 31, secondaryID: 32 },
+				'40': { initialID: 41, secondaryID: 42 }
+			}, {
+				'11': { systemID: C4, signatureID: 'oik528' }, 12: { systemID: 5 },	// C3
+				'21': { systemID: C4, signatureID: '' }, 22: { systemID: 5 },
+				'31': { systemID: C4, signatureID: 'emr248' }, 32: { systemID: 5 },
+				'41': { systemID: C4, signatureID: 'ABC123' }, 42: { systemID: 5 },
+			}).map((w) => w.initialID)
+			, [ 41, 31, 11, 21 ]
+		));
 	});
-	
+
 	describe('Other types', () => {
 		it('J -> K', () => {
 			const outHoles = {
