@@ -280,5 +280,10 @@ function wormholesForJump(from, to, wormholes, signatures) {
                 }
             }
         }
-    });
+    }).sort(function(a, b) {
+		// By signature ID, so the "Which Signature?" list is alphabetical. Unscanned (no ID) last.
+		const x = String(signatures[a.initialID].signatureID || "").toLowerCase();
+		const y = String(signatures[b.initialID].signatureID || "").toLowerCase();
+		return (!x) - (!y) || (x < y ? -1 : x > y ? 1 : 0);
+	});
 }	
