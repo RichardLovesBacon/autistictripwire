@@ -281,6 +281,18 @@ tripwire.fleet = (function() {
 		return id ? findTemplate(id) : null;
 	}
 
+	/** A member's shared fitting status (prop mod, Higgs) after the ship, when their owner's Tripwire reports it on this mask. */
+	function gearMarkup(g) {
+		if (!g) { return ""; }
+		var f = g.fit && g.fit.status === "ok" ? g.fit : null;
+		var bits = [];
+		if (f) { bits.push(f.prop ? f.prop.name : "no prop"); if (f.higgs) { bits.push("Higgs"); } }
+		else if (g.higgs) { bits.push("Higgs"); }
+		if (!bits.length) { return ""; }
+		var tip = f ? "Fit read from ESI" + (f.readAt ? " at " + new Date(f.readAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "") : "From their Tracking card";
+		return " <span class='tp-muted fleet-gear' data-tooltip='" + esc(tip + ", shared on this mask") + "'>· " + esc(bits.join(" + ")) + "</span>";
+	}
+
 	function memberRow(m, indent, check) {
 		var flags = check && check.members[m.characterID] || [];
 		var tags = flags.map(function(fl) {
@@ -290,8 +302,9 @@ tripwire.fleet = (function() {
 		}).join("");
 		var sys = m.systemID ? "<a href='.?system=" + encodeURIComponent(systemName(m.systemID)) + "' class='fleet-system' data-systemid='" + esc(m.systemID) + "'>" + esc(systemName(m.systemID)) + "</a>" : "";
 		var off = flags.some(function(fl) { return fl.kind === "off"; });
+		var gear = gearMarkup(m.gear);
 		return "<tr><td class='fleet-indent-" + indent + "'>" + esc(m.name) + (m.role !== "squad_member" ? " <span class='tp-muted'>" + esc(roleLabel(m.role)) + "</span>" : "") + tags + "</td>" +
-			"<td" + (off ? " class='tp-bad'" : "") + ">" + esc(m.shipName || "") + (m.shipRole && ROLE_LABELS[m.shipRole] && m.shipRole !== "unknown" ? " <span class='tp-muted fleet-role'>" + ROLE_LABELS[m.shipRole] + "</span>" : "") + "</td><td>" + sys + (m.stationID ? " <span class='tp-muted' data-tooltip='Docked'>&#9875;</span>" : "") + "</td></tr>";
+			"<td" + (off ? " class='tp-bad'" : "") + ">" + esc(m.shipName || "") + (m.shipRole && ROLE_LABELS[m.shipRole] && m.shipRole !== "unknown" ? " <span class='tp-muted fleet-role'>" + ROLE_LABELS[m.shipRole] + "</span>" : "") + gear + "</td><td>" + sys + (m.stationID ? " <span class='tp-muted' data-tooltip='Docked'>&#9875;</span>" : "") + "</td></tr>";
 	}
 
 	function compMarkup(f, t, check) {

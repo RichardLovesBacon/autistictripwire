@@ -324,7 +324,9 @@ tripwire.rolling = (function() {
 	 * members are logged in), once each. A member who is one of the user's own
 	 * linked characters uses its live location and ship from tracking, so its
 	 * Higgs / jumping-hot flags and fit apply; anyone else comes from the
-	 * fleet roster. [{id, name, shipTypeID, shipName, systemID, stationID, own}]
+	 * fleet roster, with the fitting status their owner shares on the mask
+	 * (gear) when they have Tripwire open there.
+	 * [{id, name, shipTypeID, shipName, systemID, stationID, own, gear}]
 	 */
 	function fleetRollers(fleets, chars) {
 		var seen = {}, out = [];
@@ -336,8 +338,8 @@ tripwire.rolling = (function() {
 				seen[id] = true;
 				var ch = chars[id];
 				out.push(ch ? { id: id, name: ch.characterName || m.name, shipTypeID: ch.shipTypeID || m.shipTypeID, shipName: ch.shipTypeName || m.shipName,
-					systemID: ch.systemID || m.systemID, stationID: ch.stationID || null, own: true } :
-					{ id: id, name: m.name, shipTypeID: m.shipTypeID, shipName: m.shipName, systemID: m.systemID, stationID: m.stationID || null, own: false });
+					systemID: ch.systemID || m.systemID, stationID: ch.stationID || null, own: true, gear: null } :
+					{ id: id, name: m.name, shipTypeID: m.shipTypeID, shipName: m.shipName, systemID: m.systemID, stationID: m.stationID || null, own: false, gear: m.gear || null });
 			});
 		});
 		return out.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
@@ -348,15 +350,37 @@ tripwire.rolling = (function() {
 		return fleetRollers(mine, tripwire.esi && tripwire.esi.characters || {});
 	}
 
+	/**
+	 * How a fleet member on another account is planned, from the fitting status
+	 * shared on the mask: their Tracking card's Higgs flag, the prop mod's mass
+	 * and whether they have one (from their fit read). Without any, no Higgs
+	 * and a prop mod are assumed. {higgs, prop, propMass, canHot, fit: {text, tip}|null, shared}
+	 */
+	function sharedGear(g) {
+		if (!g) { return { higgs: false, prop: false, propMass: null, canHot: true, fit: null, shared: false }; }
+		var f = g.fit && g.fit.status === "ok" ? g.fit : null;
+		var time = f && f.readAt ? new Date(f.readAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+		var parts = [];
+		if (f) { parts.push((f.prop ? f.prop.name : "No prop mod") + (f.higgs ? " + Higgs" : "") + (time ? " (" + time + ")" : "")); }
+		else { parts.push((g.higgs ? "Higgs" : "No Higgs") + (g.hot ? ", jumping hot" : "")); }
+		return { higgs: !!g.higgs, prop: !!g.hot, propMass: f && f.prop ? f.prop.mass : g.propMass, canHot: f ? !!f.prop : true,
+			fit: { text: parts.join(""), tip: f ? "Fit read from their ESI assets" + (time ? " at " + time : "") + ", shared on this mask by their Tripwire" :
+				"From their Tracking card, shared on this mask by their Tripwire (no fit read for this ship)" }, shared: true };
+	}
+
 	function pilots(c) {
 		return rollers().map(function(r) {
 			var ship = appData.mass[r.shipTypeID];
 			var side = r.systemID == dialogState.home ? "home" : (r.systemID == c.a || r.systemID == c.b) ? "far" : "away";
-			var mo = r.own ? tracking.massOptions(r.id) : { higgs: false, prop: false }, fit = r.own ? fitFor(r.id) : null;
-			return { id: r.id, name: r.name, own: r.own, ship: ship ? ship.typeName : (r.shipName || "?"),
-				mass: ship ? parseFloat(ship.mass) : 0, higgs: mo.higgs, prop: mo.prop, side: side,
-				propMass: fit && fit.prop ? fit.prop.mass : null, canHot: fit ? !!fit.prop : true, fit: r.own ? fitNote(r.id) : null,
-				docked: !!r.stationID, included: !dialogState.excluded[r.id] };
+			var base = { id: r.id, name: r.name, own: r.own, ship: ship ? ship.typeName : (r.shipName || "?"),
+				mass: ship ? parseFloat(ship.mass) : 0, side: side, docked: !!r.stationID, included: !dialogState.excluded[r.id] };
+			if (r.own) {
+				var mo = tracking.massOptions(r.id), fit = fitFor(r.id);
+				return Object.assign(base, { higgs: mo.higgs, prop: mo.prop, propMass: fit && fit.prop ? fit.prop.mass : null,
+					canHot: fit ? !!fit.prop : true, fit: fitNote(r.id), shared: false });
+			}
+			var g = sharedGear(r.gear);
+			return Object.assign(base, { higgs: g.higgs, prop: g.prop, propMass: g.propMass, canHot: g.canHot, fit: g.fit, shared: g.shared });
 		});
 	}
 
@@ -415,7 +439,8 @@ tripwire.rolling = (function() {
 			var where = p.side === "home" ? "Home side" : p.side === "far" ? "Far side (" + esc(sysName(far)) + ")" : "Not at the hole";
 			html += "<tr class='rolling-" + p.side + "'><td><input type='checkbox' class='rolling-include' data-id='" + esc(p.id) + "'" +
 				(p.included && p.side !== "away" ? " checked" : "") + (p.side === "away" ? " disabled" : "") + "></td><td>" + esc(p.name) +
-				(p.own ? "" : " <span class='tp-muted' data-tooltip='Not one of your characters: Higgs and jumping hot are unknown, so the plan assumes no Higgs and a prop mod'>fleet</span>") + "</td><td>" + esc(p.ship) +
+				(p.own ? "" : p.shared ? " <span class='tp-muted' data-tooltip='On another account: fitting status shared on this mask by their Tripwire'>shared</span>" :
+					" <span class='tp-muted' data-tooltip='On another account without Tripwire open on this mask: Higgs and fit are unknown, so the plan assumes no Higgs and a prop mod'>fleet</span>") + "</td><td>" + esc(p.ship) +
 				(p.higgs ? " <i data-icon='anchor' class='active' data-tooltip='Higgs Anchor'></i>" : "") +
 				(p.fit ? "<br><span class='rolling-fit' data-tooltip='" + esc(p.fit.tip) + "'>" + esc(p.fit.text) + "</span>" : "") + "</td><td>" +
 				(p.mass ? kt(jumpMass(p.mass, false, p.higgs)) + " / " + (p.canHot ? kt(jumpMass(p.mass, true, p.higgs, p.propMass)) : "no prop") : "?") +
@@ -477,7 +502,7 @@ tripwire.rolling = (function() {
 
 	return {
 		jumpMass: jumpMass, parseFlags: parseFlags, summarise: summarise, estimate: estimate,
-		impliedStage: impliedStage, plan: plan, fleetRollers: fleetRollers,
+		impliedStage: impliedStage, plan: plan, fleetRollers: fleetRollers, sharedGear: sharedGear,
 		renderMap: renderMap, renderPlanner: renderPlanner, refreshDialog: refreshDialog,
 		refresh: fetchSummary, fitFor: fitFor, fitNote: fitNote, fetchFits: fetchFits, shipChanged: shipChanged
 	};

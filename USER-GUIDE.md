@@ -192,6 +192,10 @@ with the ship they were in.
   fresh refit can take up to an hour to show; clicking Higgs overrides it.
   Hot or cold is always yours to set, because EVE doesn't say whether a module
   is running.
+- **Shared fits:** your fit and your Higgs / jumping-hot settings are shared
+  with everyone on the mask. When a fleet boss on another account plans a
+  roll, your ship is planned with them, as long as you have Tripwire open on
+  the same mask.
 - **⇅ on the map:** the hole's system tag shows how much of its mass has been
   used, once it's past half or is (or should be) destab or crit. Hover for the
   remaining range.
