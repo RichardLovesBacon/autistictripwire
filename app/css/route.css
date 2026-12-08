@@ -15,7 +15,7 @@
 #routeWidget .route-sys.route-danger-medium { border-bottom-color: var(--data-bronze); background: var(--n-200); }
 #routeWidget .route-sys.route-danger-high { border-bottom-color: var(--data-danger); background: var(--n-250); }
 #routeWidget .route-hole { color: var(--n-600); padding: 0 1px; }
-#routeWidget .route-holes, #routeWidget .route-warn { margin-top: 6px; line-height: 1.5; }
+#routeWidget .route-holes, #routeWidget .route-warn, #routeWidget .route-cam { margin-top: 6px; line-height: 1.5; }
 #routeWidget span.route-danger-high { color: var(--data-danger); font-weight: bold; }
 #routeWidget span.route-danger-medium { color: var(--data-bronze); font-weight: bold; }
 #routeWidget .route-push-row { margin: 4px 0; line-height: 1.8; }
