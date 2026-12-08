@@ -139,4 +139,19 @@ describe('Fleet composition and doctrine', () => {
 		bare.wings[0].squads[1].ships = [];
 		assert.strictEqual(fl.doctrine(fleet, bare).off, 0);
 	});
+
+	it('finds only the fleets this user is boss of', () => {
+		const d = {
+			characters: [{ characterID: 1, status: 'boss' }, { characterID: 2, status: 'member' }, { characterID: 3, status: 'not_in_fleet' }],
+			fleets: [{ fleetID: 'a', bossID: 1, members: [] }, { fleetID: 'b', bossID: 99, members: [] }, { fleetID: 'c', bossID: 2, members: [] }],
+		};
+		assert.deepStrictEqual(fl.ownFleets(d).map((f) => f.fleetID), ['a']);
+		assert.deepStrictEqual(fl.ownFleets({ fleets: d.fleets }), []);
+		assert.deepStrictEqual(fl.ownFleets(null), []);
+	});
+
+	it('offers only your own fleet\'s members in the template editor', () => {
+		const own = [{ fleetID: 'a', bossID: 1, members: [{ characterID: 10, name: 'Mine' }] }];
+		assert.deepStrictEqual(fl.pool({}, { 1: { characterName: 'Boss' } }, own).map((p) => p.name), ['Boss', 'Mine']);
+	});
 });

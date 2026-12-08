@@ -99,7 +99,7 @@ tripwire.fleet = (function() {
 		return names;
 	}
 
-	/** Pilots to offer in the editor: tracked characters and fleet members, without those already placed. */
+	/** Pilots to offer in the editor: tracked characters and the members of your own fleets, without those already placed. */
 	function pool(t, characters, fleets) {
 		var used = pilotNames(t), seen = {}, out = [];
 		function add(name, id) {
@@ -111,6 +111,18 @@ tripwire.fleet = (function() {
 		Object.keys(characters || {}).forEach(function(id) { add(characters[id].characterName, +id); });
 		(fleets || []).forEach(function(f) { (f.members || []).forEach(function(m) { add(m.name, m.characterID); }); });
 		return out.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
+	}
+
+	/**
+	 * The fleets this user is running: those bossed by one of their own
+	 * characters (roster response: characters with status "boss"). Every fleet
+	 * on the mask is still shown, but the doctrine tools and the rolling
+	 * planner work only with these.
+	 */
+	function ownFleets(d) {
+		var mine = {};
+		((d && d.characters) || []).forEach(function(c) { if (c.status === "boss") { mine[c.characterID] = true; } });
+		return ((d && d.fleets) || []).filter(function(f) { return mine[f.bossID]; });
 	}
 
 	function emptyTemplate() {
@@ -304,12 +316,15 @@ tripwire.fleet = (function() {
 		return out.join("");
 	}
 
-	function fleetTable(f, now) {
+	function fleetTable(f, now, own) {
 		var l = layout(f), rows = [];
-		var t = doctrineFor(f), check = t ? doctrine(f, t) : null;
-		rows.push("<div class='fleet-head'><b>Fleet of " + esc(f.bossName || "?") + "</b> <span class='tp-muted'>· " + (f.members || []).length + " pilots · read " + ago(now - (f.updatedAt || now)) + "</span>" +
-			" <a href='#' class='fleet-capture' data-fleetid='" + esc(f.fleetID) + "' data-tooltip='Save the wings, squads and who sits where as a new template'>save as template</a></div>");
-		rows.push(compMarkup(f, t, check));
+		// Doctrine tools only on a fleet you're running; others are roster only.
+		var t = own ? doctrineFor(f) : null, check = t ? doctrine(f, t) : null;
+		rows.push("<div class='fleet-head'><b>Fleet of " + esc(f.bossName || "?") + "</b>" + (own ? " <span class='tp-ok'>(yours)</span>" : "") +
+			" <span class='tp-muted'>· " + (f.members || []).length + " pilots · read " + ago(now - (f.updatedAt || now)) + "</span>" +
+			(own ? " <a href='#' class='fleet-capture' data-fleetid='" + esc(f.fleetID) + "' data-tooltip='Save the wings, squads and who sits where as a new template'>save as template</a>" :
+				" <span class='tp-muted' data-tooltip='Doctrine checks, templates and the rolling planner use only the fleet you are boss of'>· view only</span>") + "</div>");
+		if (own) { rows.push(compMarkup(f, t, check)); }
 		rows.push("<table class='tp-table fleet-roster'><tr><th>Pilot</th><th>Ship</th><th>System</th></tr>");
 		if (l.commander) { rows.push(memberRow(l.commander, 0, check)); }
 		l.wings.forEach(function(w) {
@@ -340,7 +355,11 @@ tripwire.fleet = (function() {
 		}
 		var fleets = data.fleets || [];
 		var openHulls = $b.find("details.fleet-hulls[open]").length > 0;
-		if (fleets.length) { fleets.forEach(function(f) { out.push(fleetTable(f, now)); }); }
+		var mine = {};
+		ownFleets(data).forEach(function(f) { mine[f.fleetID] = true; });
+		// Your own fleet first, then the rest of the mask's.
+		fleets = fleets.slice().sort(function(a, b) { return (mine[b.fleetID] ? 1 : 0) - (mine[a.fleetID] ? 1 : 0); });
+		if (fleets.length) { fleets.forEach(function(f) { out.push(fleetTable(f, now, !!mine[f.fleetID])); }); }
 		else { out.push("<p class='tp-muted'>No fleet shared with this mask. Form a fleet in game with a tracked character as the boss, and it shows up here and on the chain map.</p>"); }
 		$b.html(out.join(""));
 		if (openHulls) { $b.find("details.fleet-hulls").attr("open", "open"); }
@@ -469,7 +488,7 @@ tripwire.fleet = (function() {
 			out.push("<a href='#' class='fleet-add-squad'>+ squad</a></div>");
 		});
 		out.push("<a href='#' class='fleet-add-wing'>+ wing</a>");
-		var offer = pool(t, trackedCharacters(), data && data.fleets);
+		var offer = pool(t, trackedCharacters(), ownFleets(data));
 		out.push("<div class='fleet-pool'><span class='fleet-label'>Pilots to drag in</span><ul class='fleet-slot fleet-pool-list' data-role='pool'>" + offer.map(function(p) { return chip(p, false); }).join("") + "</ul></div>");
 		out.push("<datalist id='fleet-pilot-names'>" + offer.map(function(p) { return "<option value='" + esc(p.name) + "'>"; }).join("") + "</datalist>");
 		out.push(hullDatalist());
@@ -579,6 +598,8 @@ tripwire.fleet = (function() {
 			data = r;
 			renderLive();
 			renderMap();
+			// The rolling planner's pilots come from your fleet.
+			if (tripwire.rolling && tripwire.rolling.refreshDialog) { tripwire.rolling.refreshDialog(); }
 			if (Date.now() - templatesAt > TEMPLATES_MS) { loadTemplates(); } else { renderTemplates(); }
 			schedule();
 		}, function() { busy = false; schedule(); });
@@ -706,7 +727,7 @@ tripwire.fleet = (function() {
 				renderEditor();
 				return;
 			}
-			var known = pool({}, trackedCharacters(), data && data.fleets).filter(function(p) { return p.name.toLowerCase() === name.toLowerCase(); })[0];
+			var known = pool({}, trackedCharacters(), ownFleets(data)).filter(function(p) { return p.name.toLowerCase() === name.toLowerCase(); })[0];
 			$(this).siblings(".fleet-members").append(chip(known || { name: name }, true));
 			var wi = $(this).closest(".fleet-wing").attr("data-wing"), si = $(this).closest(".fleet-squad").attr("data-squad");
 			readBack(true);
@@ -750,6 +771,10 @@ tripwire.fleet = (function() {
 	return {
 		poll: poll, renderMap: renderMap, layout: layout, bySystem: bySystem, stats: stats, pilotNames: pilotNames,
 		pool: pool, emptyTemplate: emptyTemplate, roleLabel: roleLabel, ago: ago, readEditor: readEditor,
-		composition: composition, doctrine: doctrine, slots: slots
+		composition: composition, doctrine: doctrine, slots: slots, ownFleets: ownFleets,
+		/** The fleets this user is boss of, from the last roster read ([] before the first). */
+		mine: function() { return ownFleets(data); },
+		/** Whether the roster has been read at all, and fleet scopes are on. */
+		state: function() { return { loaded: !!data && !data.error, scopes: !!(data && data.scopesEnabled) }; }
 	};
 })();
