@@ -226,16 +226,22 @@ window.tpIntel = (function() {
 				.concat(prof.flyWith.corporations.filter(function(c) { return c.id !== ownCorp; }).map(function(c) { return { kind: "corporation", o: c, own: false }; }))
 				.filter(function(x) { return x.o.share >= 0.2 || x.own; })
 				.slice(0, 3);
-			if (!list.length) { cell.appendChild(el("span", { className: "tp-muted", text: "mixed / solo" })); }
+			// Kills by NPSI-style mixed fleets (many unrelated groups, none leading) are left out on the server.
+			var npsi = prof.npsiSkipped || 0, counted = prof.sample.kills - npsi;
+			if (!list.length) { cell.appendChild(el("span", { className: "tp-muted", text: counted ? "mixed / solo" : "only NPSI fleets" })); }
 			list.forEach(function(x) {
 				var other = !x.own && !(x.kind === "corporation" && x.o.id === ownCorp);
-				cell.appendChild(el("div", { className: "tp-org" + (other ? " tp-other" : ""), title: x.o.kills + " of " + prof.sample.kills + " recent kills" + (other ? ": not the pilot's current " + (x.kind === "alliance" ? "alliance" : "corp") + ", possible alt or friends" : "") }, [
+				cell.appendChild(el("div", { className: "tp-org" + (other ? " tp-other" : ""), title: x.o.kills + " of " + counted + " recent kills" + (npsi ? " (not counting NPSI fleets)" : "") + (other ? ": not the pilot's current " + (x.kind === "alliance" ? "alliance" : "corp") + ", possible alt or friends" : "") }, [
 					img(x.kind === "alliance" ? "alliances" : "corporations", x.o.id, 32, ""),
 					zk(x.kind, x.o.id, x.o.name || "?"),
 					el("span", { className: "tp-muted", text: " " + Math.round(x.o.share * 100) + "%" }),
 					intelBtn(x.kind, x.o.id)
 				]));
 			});
+			if (npsi) {
+				cell.appendChild(el("div", { className: "tp-muted tp-npsi", title: "Kills with pilots from many unrelated corps and alliances and no group leading (public NPSI roams such as Spectre Fleet or Bombers Bar). They say nothing about who this pilot flies with, so they aren't counted.",
+					text: npsi + " NPSI " + (npsi === 1 ? "kill" : "kills") + " left out" }));
+			}
 			if (prof.avgFleet) { cell.title = "Average " + prof.avgFleet + " attackers on their kills"; }
 		}
 
@@ -436,7 +442,7 @@ window.tpIntel = (function() {
 				card.appendChild(el("div", { className: "tp-muted", text: "No kills or losses on zKillboard." }));
 			}
 			if (a && a.sample) {
-				listRow(card, "Flies with (" + a.sample + " recent kills" + (a.avgFleet ? ", avg " + a.avgFleet + " on a kill" : "") + ")", a.flyWith, function(x) {
+				listRow(card, "Flies with (" + a.sample + " recent kills" + (a.npsiSkipped ? ", " + a.npsiSkipped + " NPSI fleet " + (a.npsiSkipped === 1 ? "kill" : "kills") + " left out" : "") + (a.avgFleet ? ", avg " + a.avgFleet + " on a kill" : "") + ")", a.flyWith, function(x) {
 					return el("span", { title: x.kills + " of " + a.sample + " recent kills" }, [orgLink(x.kind, x, true), " " + Math.round(x.share * 100) + "%"]);
 				}, "solo or only their own");
 				listRow(card, "Shoots", a.targets, function(x) { return el("span", {}, [orgLink(x.kind, x, false), " ×" + x.kills]); });

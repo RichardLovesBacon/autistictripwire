@@ -313,5 +313,31 @@ $local = "Chribba\nSome Pilot\n12 km\tChribba\tLoki";
 check(tp_intel_prepare($local)['text'] === $local && tp_intel_prepare($local)['kind'] === 'paste' && tp_intel_prepare($local)['killmail'] === null, 'formats: Local and overview pass through unchanged, as a paste');
 check(tp_intel_prepare("35833\tJ1 - Home\tFortizar\t-\nName of a thing")['text'] === "35833\tJ1 - Home\tFortizar\t-\nName of a thing", 'formats: D-Scan passes through, a lone "Name" word is not a kill report');
 
+// NPSI-style mixed fleets are left out of "Flies with"
+$att = function($cid, $corp, $alliance = null) { return array('character_id' => $cid, 'corporation_id' => $corp, 'alliance_id' => $alliance); };
+$npsiKm = array('attackers' => array(), 'victim' => array('corporation_id' => 98777777));
+for ($i = 0; $i < 12; $i++) $npsiKm['attackers'][] = $att(95000100 + $i, 98100000 + ($i % 8), $i % 8 < 4 ? 99100000 + $i % 8 : null);	// 8 groups, none leading
+$npsiKm['attackers'][] = $att(95000001, 98000001, 99000001);	// the pilot
+$gangKm = array('attackers' => array(), 'victim' => array('corporation_id' => 98777778));
+for ($i = 0; $i < 10; $i++) $gangKm['attackers'][] = $att(95000200 + $i, 98000002, 99000002);	// one alliance's fleet
+for ($i = 0; $i < 5; $i++) $gangKm['attackers'][] = $att(95000300 + $i, 98200000 + $i, 99200000 + $i);	// plus third parties
+$gangKm['attackers'][] = $att(95000001, 98000001, 99000001);
+$smallKm = array('attackers' => array($att(95000001, 98000001, 99000001), $att(95000400, 98300000), $att(95000401, 98300001)), 'victim' => array('corporation_id' => 98777779));
+check(tp_intel_mixed_fleet($npsiKm) === true, 'NPSI: many unrelated groups, none leading');
+check(tp_intel_mixed_fleet($gangKm) === false, 'NPSI: one group leading a fleet with third parties is not NPSI');
+check(tp_intel_mixed_fleet($smallKm) === false, 'NPSI: a small gang is never NPSI');
+$npsiNpc = array('attackers' => array());
+for ($i = 0; $i < 10; $i++) $npsiNpc['attackers'][] = $att(95000500 + $i, 1000167);	// NPC corp pilots are unaffiliated
+check(tp_intel_mixed_fleet($npsiNpc) === true, 'NPSI: NPC-corp pilots count as separate groups');
+$pf = tp_intel_profile(95000001, array(1 => $npsiKm, 2 => $gangKm, 3 => $smallKm), array(), array(), array(), array());
+check($pf['npsiSkipped'] === 1, 'profile counts skipped NPSI kills', json_encode($pf['npsiSkipped']));
+$allyIDs = array_map(function($o) { return $o['id']; }, $pf['flyWith']['alliances']);
+check(in_array(99000002, $allyIDs, true) && !in_array(99100000, $allyIDs, true), 'profile: NPSI groups not in Flies with, gang ally is', json_encode($allyIDs));
+check($pf['flyWith']['alliances'][0]['share'] === 0.5, 'profile: share is of the kills that count', json_encode($pf['flyWith']['alliances'][0]));
+$oa = tp_intel_org_associates(array($npsiKm, $gangKm), array('corporation' => array(98000001), 'alliance' => array(99000001)));
+$withIDs = array_map(function($o) { return $o['id']; }, $oa['flyWith']);
+check($oa['npsiSkipped'] === 1 && in_array(99000002, $withIDs, true) && !in_array(99100000, $withIDs, true), 'org card: NPSI kill left out of Flies with', json_encode($oa));
+check(count($oa['targets']) === 2, 'org card: NPSI victims still count as targets');
+
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
