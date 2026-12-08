@@ -21,6 +21,16 @@ const snap = {
 };
 
 describe('Fleet panel', () => {
+	it('leaves offline characters out of the status lines', () => {
+		const chars = [{ characterID: 1, status: 'boss' }, { characterID: 2, status: 'not_in_fleet' }, { characterID: 3, status: 'member' }, { characterID: 4, status: 'token' }];
+		const esi = { 1: { online: true }, 2: { online: false }, 3: {}, 4: { online: false } };
+		const r = fl.onlineChars(chars, esi);
+		assert.deepStrictEqual(r.shown.map(c => c.characterID), [1, 3]);
+		assert.strictEqual(r.hidden, 2);
+		assert.deepStrictEqual(fl.onlineChars(chars, null).shown.length, 4);
+		assert.deepStrictEqual(fl.onlineChars(null, esi), { shown: [], hidden: 0 });
+	});
+
 	it('places members in their wings and squads', () => {
 		const l = fl.layout(snap);
 		assert.strictEqual(l.commander.name, 'Boss');
