@@ -1,6 +1,6 @@
 // Wormhole rolling: how much mass is left on a connection, badges on the chain
-// map, and a plan for the linked characters to close a hole without leaving
-// anyone on the wrong side.
+// map, and a plan for the pilots in the fleet you're boss of to close a hole
+// without leaving anyone on the wrong side.
 //
 // Jumps are logged by the server whenever a tracked character moves between
 // the two systems of a mapped wormhole (the jumpHistory trigger), with the
@@ -319,19 +319,53 @@ tripwire.rolling = (function() {
 
 	var dialogState = { wormholeID: null, home: null, allowHot: true, excluded: {} };
 
-	function pilots(c) {
-		var out = [];
-		var chars = tripwire.esi && tripwire.esi.characters || {};
-		Object.keys(chars).forEach(function(id) {
-			var ch = chars[id], ship = appData.mass[ch.shipTypeID];
-			var side = ch.systemID == dialogState.home ? "home" : (ch.systemID == c.a || ch.systemID == c.b) ? "far" : "away";
-			var mo = tracking.massOptions(id), fit = fitFor(id);
-			out.push({ id: id, name: ch.characterName, ship: ship ? ship.typeName : (ch.shipTypeName || "?"),
-				mass: ship ? parseFloat(ship.mass) : 0, higgs: mo.higgs, prop: mo.prop, side: side,
-				propMass: fit && fit.prop ? fit.prop.mass : null, canHot: fit ? !!fit.prop : true, fit: fitNote(id),
-				docked: !!ch.stationID, included: !dialogState.excluded[id] });
+	/**
+	 * Who can roll: the members of the fleets this user is boss of (fleet
+	 * members are logged in), once each. A member who is one of the user's own
+	 * linked characters uses its live location and ship from tracking, so its
+	 * Higgs / jumping-hot flags and fit apply; anyone else comes from the
+	 * fleet roster. [{id, name, shipTypeID, shipName, systemID, stationID, own}]
+	 */
+	function fleetRollers(fleets, chars) {
+		var seen = {}, out = [];
+		chars = chars || {};
+		(fleets || []).forEach(function(f) {
+			(f.members || []).forEach(function(m) {
+				var id = String(m.characterID);
+				if (!id || seen[id]) { return; }
+				seen[id] = true;
+				var ch = chars[id];
+				out.push(ch ? { id: id, name: ch.characterName || m.name, shipTypeID: ch.shipTypeID || m.shipTypeID, shipName: ch.shipTypeName || m.shipName,
+					systemID: ch.systemID || m.systemID, stationID: ch.stationID || null, own: true } :
+					{ id: id, name: m.name, shipTypeID: m.shipTypeID, shipName: m.shipName, systemID: m.systemID, stationID: m.stationID || null, own: false });
+			});
 		});
-		return out;
+		return out.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
+	}
+
+	function rollers() {
+		var mine = tripwire.fleet && tripwire.fleet.mine ? tripwire.fleet.mine() : [];
+		return fleetRollers(mine, tripwire.esi && tripwire.esi.characters || {});
+	}
+
+	function pilots(c) {
+		return rollers().map(function(r) {
+			var ship = appData.mass[r.shipTypeID];
+			var side = r.systemID == dialogState.home ? "home" : (r.systemID == c.a || r.systemID == c.b) ? "far" : "away";
+			var mo = r.own ? tracking.massOptions(r.id) : { higgs: false, prop: false }, fit = r.own ? fitFor(r.id) : null;
+			return { id: r.id, name: r.name, own: r.own, ship: ship ? ship.typeName : (r.shipName || "?"),
+				mass: ship ? parseFloat(ship.mass) : 0, higgs: mo.higgs, prop: mo.prop, side: side,
+				propMass: fit && fit.prop ? fit.prop.mass : null, canHot: fit ? !!fit.prop : true, fit: r.own ? fitNote(r.id) : null,
+				docked: !!r.stationID, included: !dialogState.excluded[r.id] };
+		});
+	}
+
+	/** Why the pilot list is empty: no fleet of yours to roll with. */
+	function noRollersText() {
+		var st = tripwire.fleet && tripwire.fleet.state ? tripwire.fleet.state() : { loaded: false, scopes: false };
+		if (!st.loaded) { return "Reading your fleet…"; }
+		if (!st.scopes) { return "Rolling uses the pilots in the fleet you're boss of, and fleet scopes are off (see the Fleet panel)."; }
+		return "Rolling uses the pilots in the fleet you're boss of. Form a fleet in game with a tracked character as boss, and its members show here.";
 	}
 
 	function refreshDialog() {
@@ -350,9 +384,9 @@ tripwire.rolling = (function() {
 		}
 		dialogState.used = used;
 		if (!dialogState.home) {
-			// home: the side with more linked characters, else the side nearer the chain root
-			var chars = tripwire.esi && tripwire.esi.characters || {}, na = 0, nb = 0;
-			Object.keys(chars).forEach(function(id) { if (chars[id].systemID == c.a) { na++; } else if (chars[id].systemID == c.b) { nb++; } });
+			// home: the side with more of your fleet on it, else the first side
+			var na = 0, nb = 0;
+			rollers().forEach(function(r) { if (r.systemID == c.a) { na++; } else if (r.systemID == c.b) { nb++; } });
 			dialogState.home = nb > na ? c.b : c.a;
 		}
 		var far = dialogState.home == c.a ? c.b : c.a;
@@ -376,11 +410,12 @@ tripwire.rolling = (function() {
 
 		var ps = pilots(c);
 		html += "<table id='rolling-pilots'><thead><tr><th></th><th>Pilot</th><th>Ship</th><th>Cold / hot</th><th>Where</th></tr></thead><tbody>";
-		if (!ps.length) { html += "<tr><td colspan='5'>No linked characters.</td></tr>"; }
+		if (!ps.length) { html += "<tr><td colspan='5'>" + esc(noRollersText()) + "</td></tr>"; }
 		ps.forEach(function(p) {
 			var where = p.side === "home" ? "Home side" : p.side === "far" ? "Far side (" + esc(sysName(far)) + ")" : "Not at the hole";
 			html += "<tr class='rolling-" + p.side + "'><td><input type='checkbox' class='rolling-include' data-id='" + esc(p.id) + "'" +
-				(p.included && p.side !== "away" ? " checked" : "") + (p.side === "away" ? " disabled" : "") + "></td><td>" + esc(p.name) + "</td><td>" + esc(p.ship) +
+				(p.included && p.side !== "away" ? " checked" : "") + (p.side === "away" ? " disabled" : "") + "></td><td>" + esc(p.name) +
+				(p.own ? "" : " <span class='tp-muted' data-tooltip='Not one of your characters: Higgs and jumping hot are unknown, so the plan assumes no Higgs and a prop mod'>fleet</span>") + "</td><td>" + esc(p.ship) +
 				(p.higgs ? " <i data-icon='anchor' class='active' data-tooltip='Higgs Anchor'></i>" : "") +
 				(p.fit ? "<br><span class='rolling-fit' data-tooltip='" + esc(p.fit.tip) + "'>" + esc(p.fit.text) + "</span>" : "") + "</td><td>" +
 				(p.mass ? kt(jumpMass(p.mass, false, p.higgs)) + " / " + (p.canHot ? kt(jumpMass(p.mass, true, p.higgs, p.propMass)) : "no prop") : "?") +
@@ -442,7 +477,7 @@ tripwire.rolling = (function() {
 
 	return {
 		jumpMass: jumpMass, parseFlags: parseFlags, summarise: summarise, estimate: estimate,
-		impliedStage: impliedStage, plan: plan,
+		impliedStage: impliedStage, plan: plan, fleetRollers: fleetRollers,
 		renderMap: renderMap, renderPlanner: renderPlanner, refreshDialog: refreshDialog,
 		refresh: fetchSummary, fitFor: fitFor, fitNote: fitNote, fetchFits: fetchFits, shipChanged: shipChanged
 	};

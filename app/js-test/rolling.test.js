@@ -126,4 +126,17 @@ describe('Wormhole rolling', () => {
 		assert.ok(steps.every(s => s.id !== 1 || !s.hot), 'A has no prop mod');
 		assert.ok(steps.filter(s => s.id === 2 && s.hot).every(s => s.mass === 105 * kt));
 	});
+
+	it('rolls with the members of your own fleets, once each, own characters from tracking', () => {
+		const fleets = [
+			{ members: [{ characterID: 1, name: 'Alt', shipTypeID: 11, shipName: 'Old', systemID: 5 }, { characterID: 2, name: 'Buddy', shipTypeID: 22, shipName: 'Onyx', systemID: 6, stationID: 7 }] },
+			{ members: [{ characterID: 2, name: 'Buddy', shipTypeID: 22, shipName: 'Onyx', systemID: 6 }] },
+		];
+		const chars = { 1: { characterName: 'Alt', shipTypeID: 33, shipTypeName: 'Megathron', systemID: 8 }, 9: { characterName: 'Not in fleet', systemID: 8 } };
+		assert.deepStrictEqual(r.fleetRollers(fleets, chars), [
+			{ id: '1', name: 'Alt', shipTypeID: 33, shipName: 'Megathron', systemID: 8, stationID: null, own: true },
+			{ id: '2', name: 'Buddy', shipTypeID: 22, shipName: 'Onyx', systemID: 6, stationID: 7, own: false },
+		]);
+		assert.deepStrictEqual(r.fleetRollers([], chars), []);
+	});
 });
