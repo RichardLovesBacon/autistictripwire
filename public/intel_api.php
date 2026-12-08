@@ -284,14 +284,21 @@ if ($action === 'deep') {
 	}
 	foreach ($kills as $km) {
 		foreach (isset($km['attackers']) ? $km['attackers'] : array() as $a) {
+			if (isset($a['ship_type_id'])) $shipIDs[] = $a['ship_type_id'];	// every hull: capitals on the mail matter
 			if (!isset($a['character_id']) || (int) $a['character_id'] !== $id) continue;
-			if (isset($a['ship_type_id'])) $shipIDs[] = $a['ship_type_id'];
 			if (isset($a['weapon_type_id'])) $itemIDs[] = $a['weapon_type_id'];
 		}
 	}
 	$names = tp_esi_names($itemIDs);
 	$groups = tp_esi_type_groups($shipIDs);
-	$profile = tp_intel_profile($id, $kills, $losses, $killZkb + $lossZkb, $names, $groups);
+	// Pilots online on the mask now, to judge whether a fight is winnable.
+	$maskActive = null;
+	if (isset($_SESSION['mask'])) {
+		require_once('../db.php');
+		$stmt = $mysql->prepare('SELECT COUNT(DISTINCT characterID) FROM tracking WHERE maskID = :m AND online = 1');
+		if ($stmt->execute(array(':m' => $_SESSION['mask']))) $maskActive = (int) $stmt->fetchColumn();
+	}
+	$profile = tp_intel_profile($id, $kills, $losses, $killZkb + $lossZkb, $names, $groups, $maskActive);
 
 	$orgIDs = array();
 	foreach ($profile['flyWith'] as $list) foreach ($list as $o) $orgIDs[] = $o['id'];

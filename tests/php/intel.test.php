@@ -347,5 +347,34 @@ for ($i = 0; $i < 5; $i++) $ownSeven['attackers'][] = $att(95000700 + $i, 980000
 $ownSeven['attackers'][] = $att(95000710, 98500000); $ownSeven['attackers'][] = $att(95000711, 98500001);
 check(tp_intel_mixed_fleet($ownSeven) === false, 'NPSI: a corp\'s own 7-pilot gang with third parties is not');
 
+// ---- How hard a pilot's group hits back ----
+$f = tp_intel_force(array(2, 3, 3, 4, 5, 4), 0, 5);
+check($f['verdict'] === 'fair-fight' && $f['typical'] === 4 && $f['support'] === 6, 'force: small gangs vs 5 online is a fair fight', json_encode($f));
+$f = tp_intel_force(array(20, 25, 30, 18, 22, 3), 0, 6);
+check($f['verdict'] === 'escalates' && $f['typical'] === 22 && $f['support'] === 5, 'force: 22-pilot gangs vs 6 online escalates', json_encode($f));
+$f = tp_intel_force(array(20, 25, 30, 18, 22, 3), 0, 15);
+check($f['verdict'] === null, 'force: 22 vs 15 online is neither', json_encode($f));
+$f = tp_intel_force(array(4, 4, 5, 5, 6, 6, 3, 3, 2, 2), 2, 10);
+check($f['verdict'] === 'escalates' && $f['support'] === 2, 'force: capitals on 2 of 10 kills escalates', json_encode($f));
+$f = tp_intel_force(array(4, 4, 5, 5, 6, 6, 3, 3, 2, 2, 2, 2, 2, 2), 1, 10);
+check($f['verdict'] === null, 'force: one capital kill is no fair fight, not escalation either', json_encode($f));
+check(tp_intel_force(array(3, 3, 3, 3), 0, 5)['verdict'] === null, 'force: under 5 kills says nothing');
+check(tp_intel_force(array(3, 3, 3, 3, 3), 0, null)['verdict'] === null && tp_intel_force(array(16, 16, 16, 16, 16), 0, null)['verdict'] === 'escalates', 'force: mask size unknown: only escalation, from 15 pilots');
+check(tp_intel_force(array(), 0, 3)['typical'] === null, 'force: no kills');
+$capKm = function($n, $cap) use ($att) {
+	$km = array('attackers' => array(), 'victim' => array('corporation_id' => 98777790));
+	for ($i = 0; $i < $n; $i++) $km['attackers'][] = $att(95000001 + $i, 98000001, 99000001) + array('ship_type_id' => $cap && $i === 1 ? 19720 : 587);
+	return $km;
+};
+$capKills = array();
+for ($i = 0; $i < 6; $i++) $capKills[100 + $i] = $capKm(4, $i < 2);
+$pf = tp_intel_profile(95000001, $capKills, array(), array(), array(), array(19720 => 'Dreadnought', 587 => 'Frigate'), 8);
+$keys = array_column($pf['tags'], 'key');
+check(in_array('escalates', $keys, true) && $pf['force']['capKills'] === 2, 'profile: dreads on 2 of 6 kills tag Escalates', json_encode($pf['tags']));
+$pf = tp_intel_profile(95000001, array_map(function() use ($capKm) { return $capKm(4, false); }, range(1, 6)), array(), array(), array(), array(587 => 'Frigate'), 8);
+check(in_array('fair-fight', array_column($pf['tags'], 'key'), true), 'profile: 4-pilot frigate gangs vs 8 online tag Fair fight', json_encode($pf['tags']));
+$pin = tp_intel_clean_pin(array(array('id' => 95000001, 'name' => 'X', 'profile' => array('tags' => array(array('key' => 'escalates')), 'force' => array('typical' => 25, 'kills' => 6, 'capKills' => -3, 'maskActive' => 4), 'flyWith' => array(), 'sample' => array('kills' => 6, 'losses' => 0)))));
+check($pin[0]['profile']['tags'][0]['label'] === 'Escalates' && $pin[0]['profile']['force'] === array('typical' => 25, 'kills' => 6, 'capKills' => 0, 'maskActive' => 4), 'pin: force kept and clamped', json_encode($pin[0]['profile']));
+
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
