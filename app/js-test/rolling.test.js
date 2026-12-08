@@ -134,9 +134,36 @@ describe('Wormhole rolling', () => {
 		];
 		const chars = { 1: { characterName: 'Alt', shipTypeID: 33, shipTypeName: 'Megathron', systemID: 8 }, 9: { characterName: 'Not in fleet', systemID: 8 } };
 		assert.deepStrictEqual(r.fleetRollers(fleets, chars), [
-			{ id: '1', name: 'Alt', shipTypeID: 33, shipName: 'Megathron', systemID: 8, stationID: null, own: true },
-			{ id: '2', name: 'Buddy', shipTypeID: 22, shipName: 'Onyx', systemID: 6, stationID: 7, own: false },
+			{ id: '1', name: 'Alt', shipTypeID: 33, shipName: 'Megathron', systemID: 8, stationID: null, own: true, gear: null },
+			{ id: '2', name: 'Buddy', shipTypeID: 22, shipName: 'Onyx', systemID: 6, stationID: 7, own: false, gear: null },
 		]);
 		assert.deepStrictEqual(r.fleetRollers([], chars), []);
+	});
+
+	it('plans fleet members on other accounts from the fitting status shared on the mask', () => {
+		const none = r.sharedGear(null);
+		assert.deepStrictEqual([none.higgs, none.canHot, none.shared], [false, true, false]);
+		const fit = r.sharedGear({ hot: true, higgs: true, propMass: 100000, online: true, fit: { status: 'ok', prop: { name: '100MN Afterburner II', mass: 50000000 }, higgs: 'Large Higgs Anchor I', readAt: null } });
+		assert.deepStrictEqual([fit.higgs, fit.prop, fit.propMass, fit.canHot, fit.shared], [true, true, 50000000, true, true]);
+		assert.ok(/100MN Afterburner II \+ Higgs/.test(fit.fit.text), fit.fit.text);
+		const noProp = r.sharedGear({ hot: false, higgs: false, propMass: null, fit: { status: 'ok', prop: null, higgs: null } });
+		assert.strictEqual(noProp.canHot, false, 'a fit with no prop mod cannot jump hot');
+		const flagsOnly = r.sharedGear({ hot: true, higgs: true, propMass: 50000000, fit: null });
+		assert.deepStrictEqual([flagsOnly.higgs, flagsOnly.propMass, flagsOnly.canHot], [true, 50000000, true]);
+		const rollers = r.fleetRollers([{ members: [{ characterID: 5, name: 'Other', shipTypeID: 641, gear: { higgs: true } }] }], {});
+		assert.deepStrictEqual(rollers[0].gear, { higgs: true });
+	});
+
+	it('lays out a wave for the HUD: each pilot\'s out and home jump with its place in the wave', () => {
+		const w = { steps: [
+			{ id: 'a', name: 'A', ship: 'Megathron', dir: 'out', hot: true, mass: 1, risk: 'safe' },
+			{ id: 'b', name: 'B', ship: 'Onyx', dir: 'out', hot: false, mass: 1, risk: 'safe' },
+			{ id: 'a', name: 'A', ship: 'Megathron', dir: 'home', hot: false, mass: 1, risk: 'safe' },
+			{ id: 'b', name: 'B', ship: 'Onyx', dir: 'home', hot: true, mass: 1, risk: 'may-close' },
+		] };
+		const rows = r.waveRows(w);
+		assert.deepStrictEqual(rows.map((x) => [x.name, x.out.n, x.out.hot, x.home.n, x.home.hot]), [['A', 1, true, 3, false], ['B', 2, false, 4, true]]);
+		const homecoming = r.waveRows({ steps: [{ id: 'c', name: 'C', ship: 'X', dir: 'home', hot: false, mass: 1, risk: 'safe' }] });
+		assert.deepStrictEqual([homecoming[0].out, homecoming[0].home.n], [null, 1]);
 	});
 });

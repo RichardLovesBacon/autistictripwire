@@ -201,6 +201,20 @@ $db_update_diffs = [
 			PRIMARY KEY (`id`),
 			KEY `maskID` (`maskID`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// Fits read from ESI assets (fit.inc.php), shared with the mask the owner has
+		// open so the rolling planner can use them for fleet members on other accounts.
+		['name' => 'character fits', 'diff' => 'CREATE TABLE if not exists `character_fits` (
+			`maskID` decimal(12,1) NOT NULL,
+			`characterID` int NOT NULL,
+			`shipID` bigint NOT NULL,
+			`status` varchar(16) NOT NULL,
+			`propName` varchar(100) NULL,
+			`propMass` bigint NULL,
+			`higgs` varchar(100) NULL,
+			`readAt` int NULL,
+			`updatedAt` int NOT NULL DEFAULT 0,
+			PRIMARY KEY (`maskID`, `characterID`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time
