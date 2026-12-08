@@ -930,35 +930,52 @@ $.tablesorter.addParser({
 	format: function(s, table, cell) { return new Date($(cell).find("span").data("age")).getTime(); },
 	type: 'numeric'
 });
+// The signatures table's standard order: by Type (sites A-Z by kind, then
+// untyped sigs, then wormholes), then by signature ID A-Z within each.
+var SIG_DEFAULT_SORT = [[1, 0], [0, 0]];
+// Type column: sites A-Z by kind (Combat, Data, Gas, Ore, Relic...), then
+// sigs with no type yet, then every wormhole (whatever its hole type: K162,
+// B274, ???), so holes sit together at the bottom in ID order.
+$.tablesorter.addParser({
+	id: 'sig-type',
+	is: function() { return false; },
+	format: function(s, table, cell) {
+		if ($(cell).hasClass("type-tooltip")) { return "2"; }
+		var t = $.trim(s).toLowerCase();
+		return t && t !== "unknown" ? "0" + t : "1";
+	},
+	type: 'text'
+});
 $("#sigTable").tablesorter({
 	sortReset: true,
 	duplicateSpan: false,
-	// Sort by signature ID (ABC-123) unless the user has picked another column
-	sortList: [[0, 0]],
+	// Type then signature ID unless the user has picked another column
+	sortList: SIG_DEFAULT_SORT,
 	widgets: ['saveSort'],
 });
 
 // Re-sort the signatures table after rows are added, edited or removed.
 // Keeps whatever column the user sorted by; if the table is unsorted (none saved,
-// or the user clicked a header back to unsorted), falls back to signature ID A-Z,
+// or the user clicked a header back to unsorted), falls back to Type then signature ID,
 // so pasted batches and single sigs always land in order.
 function resortSigTable() {
 	var table = document.getElementById("sigTable");
 	if (!table || !table.config) return;
 	if (!table.config.sortList || table.config.sortList.length === 0) {
-		table.config.sortList = [[0, 0]];
+		table.config.sortList = SIG_DEFAULT_SORT.map(function(x) { return x.slice(); });
 	}
 	$(table).trigger("update", [true]);
 }
 
-// After a paste, put the signatures table back in signature ID order (A-Z),
-// whatever column it was sorted by, so the pasted sigs are easy to check
-// against the probe scanner. "sorton" also updates the header arrows and the
-// saved sort, so the order sticks until the user picks another column.
-function sortSigTableByID() {
+// After a paste, put the signatures table back in its standard order (Type,
+// then signature ID A-Z), whatever column it was sorted by, so the pasted sigs
+// are easy to check against the probe scanner. "sorton" also updates the
+// header arrows and the saved sort, so the order sticks (and later updates
+// keep it) until the user picks another column.
+function sortSigTableDefault() {
 	var table = document.getElementById("sigTable");
 	if (!table || !table.config) return;
-	$(table).trigger("update", [false]).trigger("sorton", [[[0, 0]]]);
+	$(table).trigger("update", [false]).trigger("sorton", [SIG_DEFAULT_SORT.map(function(x) { return x.slice(); })]);
 }
 
 // Highlight signaturesWidget tr on click

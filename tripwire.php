@@ -230,7 +230,7 @@ $system = $_REQUEST['system'] ?? '';
 							<thead>
 								<tr>
 									<th class="sortable">ID<i data-icon=""></i></th>
-									<th class="sortable">Type<i data-icon=""></i></th>
+									<th class="sortable" data-sorter="sig-type">Type<i data-icon=""></i></th>
 									<th class="sortable" data-sorter="data-age">Age<i data-icon=""></i></th>
 									<th class="sortable">Leads To<i data-icon=""></i></th>
 									<th class="sortable">Life<i data-icon=""></i></th>

@@ -1,23 +1,25 @@
 /* Status tag per chain map system (app/js/node-status.js): intel, live kills,
-   fleet and recorded mass. It hangs off the node's top-right corner, outside
-   the box, so it never covers the class or the system name. One small
-   segment per item, most urgent first. */
+   fleet and recorded mass. It hangs off the node's top-left corner, slightly
+   outside the box, clear of the class, the name, the pilot/effect icons
+   (top middle) and the statics (bottom). One small segment per item; the
+   most urgent sits next to the node and the rest run outward to the left. */
 #chainMap .node-status {
 	position: absolute;
 	top: 0;
-	left: calc(100% - 12px);	/* starts at the corner and grows outward, never back over the name */
-	transform: translateY(-60%);
+	right: calc(100% - 8px);	/* ends just inside the rounded corner and grows outward, away from the name */
+	transform: translateY(-70%);
 	z-index: 5;
 	display: flex;
+	flex-direction: row-reverse;
 	gap: 1px;
 	white-space: nowrap;
 	pointer-events: none;	/* only the segments take clicks */
 }
 #chainMap .node-status-seg {
 	pointer-events: auto;
-	padding: 0 3px;
-	border-radius: 3px;
-	font: bold 9px/12px verdana, sans-serif;
+	padding: 0 2px;
+	border-radius: 2px;
+	font: bold 7px/9px verdana, sans-serif;
 	color: var(--n-000);
 	background: var(--n-500, #777);
 	box-shadow: 0 0 0 1px var(--n-050), 0 1px 3px var(--shadow-20, rgba(0,0,0,.4));

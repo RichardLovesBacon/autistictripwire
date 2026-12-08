@@ -53,7 +53,10 @@ function tp_intel_markup($panel = false) {
 		<label class="tp-check"><input type="checkbox" class="tp-intel-auto" checked> Look up on paste</label>
 		<label class="tp-check" title="Reads each pilot's recent killmails for tags (cyno, bait?, black ops...) and the corps/alliances they fly with. Slower: two zKillboard calls per pilot."><input type="checkbox" class="tp-intel-deep" checked> Tags &amp; flies with</label>
 		<label class="tp-check" title="The system the paste is from. Structure owners and the groups active there are read from its killmails. Leave it empty to use your scout's system or the one you're viewing.">System <input type="text" class="tp-intel-system" size="12" spellcheck="false" aria-label="System the paste is from"></label>
+	</div>
+	<div class="tp-intel-bar">
 		<span class="tp-intel-status tp-status" role="status"></span>
+		<button type="button" class="tp-intel-clear hidden" title="Clear all lookups" aria-label="Clear all lookups">&times;</button>
 	</div>
 	<div class="tp-intel-orgs hidden"></div>
 	<div class="tp-intel-orgcard hidden"></div>

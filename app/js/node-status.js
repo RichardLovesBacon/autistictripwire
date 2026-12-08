@@ -1,5 +1,5 @@
-// One status tag per chain map system, hanging off the node's top-right
-// corner so it never covers the system's class or name.
+// One status tag per chain map system, hanging off the node's top-left
+// corner so it never covers the system's class, name or icons.
 //
 // Intel (chain-intel.js), live kills (live-kills.js), fleet members (fleet.js)
 // and recorded wormhole mass (rolling.js) each report what they know about a
