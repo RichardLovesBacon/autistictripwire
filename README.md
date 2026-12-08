@@ -183,7 +183,7 @@ To turn it on:
 
 The **Fleet** panel shows the fleet your boss's character is running, puts it on the chain map, and builds fleets from templates.
 
-ESI shows a fleet only to its **boss**, so everything here works through a tracked character that is fleet boss in game. Other pilots in the fleet see nothing from their own characters ("In a fleet, not the boss"), but everyone on the mask sees the boss's view.
+ESI shows a fleet only to its **boss**, so everything here works through a tracked character that is fleet boss in game. Other pilots in the fleet see nothing from their own characters ("In a fleet, not the boss"), but everyone on the mask sees the boss's view. The status lines at the top (Fleet boss, Not in a fleet, and so on) leave out your characters EVE says are offline, with a count of how many were hidden.
 
 Every fleet bossed by someone on the mask is listed and shown on the chain map, but the doctrine tools work only with **your own fleet**, the one one of your characters is boss of. That fleet is listed first and marked **(yours)**, with its composition, Doctrine box and **save as template**. Other fleets are shown roster-only ("view only"). The template editor offers your tracked characters and the members of your own fleet, and the rolling planner (below) rolls with your fleet's pilots.
 
