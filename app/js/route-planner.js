@@ -808,6 +808,22 @@ var routePlanner = (function() {
 		return text + (isWormholeSpace(start) ? ": is the way out of " + from + " on the chain map?" : "");
 	}
 
+	// Ganking chokes the UedamaScout Twitch stream keeps a camera on (from its
+	// mod status commands and Gatecamp Watch clips). A route through one gets
+	// a link to the stream, to look before jumping.
+	var GATE_CAM = { url: "https://www.twitch.tv/uedamascout", label: "UedamaScout",
+		systems: ["Uedama", "Sivala", "Ahbazon", "Ohide", "Odin", "Esescama"] };
+
+	/** Names of the gate-cam systems on the given system IDs, in route order, once each. */
+	function gateCams(ids) {
+		var out = [];
+		(ids || []).forEach(function(id) {
+			var n = nameOf(id);
+			if (GATE_CAM.systems.indexOf(n) !== -1 && out.indexOf(n) === -1) { out.push(n); }
+		});
+		return out;
+	}
+
 	function hopLine(from, to, edge) {
 		var bits = [edge.source === "eve-scout" ? "EVE-Scout " + (nameOf(from) === "Thera" || nameOf(to) === "Thera" ? "Thera" : (nameOf(from) === "Turnur" || nameOf(to) === "Turnur" ? "Turnur" : "")) : "chain"];
 		if (edge.type && edge.type !== "K162") { bits.push(edge.type); }
@@ -834,7 +850,7 @@ var routePlanner = (function() {
 		if (route.why && route.why.length) { html.push("<div class='route-why'>" + route.why.map(esc).join("<br/>") + "</div>"); }
 		var warn = { seen: {}, list: [] };
 		html.push(legsMarkup(route, warn));
-		html.push(footMarkup(warn.list, o));
+		html.push(footMarkup(warn.list, o, warn.cams));
 		$out.html(html.join(""));
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
 	}
@@ -862,7 +878,7 @@ var routePlanner = (function() {
 			html.push(" · " + j + (j === 1 ? " jump" : " jumps") + (waypoints(e.route).length ? "" : " <span class='route-dim'>(holes only, no waypoints)</span>") + "</div>");
 			html.push(legsMarkup(e.route, warn));
 		});
-		html.push(footMarkup(warn.list, f.opts));
+		html.push(footMarkup(warn.list, f.opts, warn.cams));
 		$out.html(html.join(""));
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($out.find("[data-tooltip]")); }
 	}
@@ -870,6 +886,10 @@ var routePlanner = (function() {
 	/** The route's legs as system squares, then the wormhole hops to take. Dangerous systems go into warn. */
 	function legsMarkup(route, warn) {
 		var html = [], holes = [], o = route.opts, warned = warn.seen, warnings = warn.list;
+		warn.cams = warn.cams || [];
+		route.legs.forEach(function(leg) {
+			gateCams(leg.path).forEach(function(n) { if (warn.cams.indexOf(n) === -1) { warn.cams.push(n); } });
+		});
 		route.legs.forEach(function(leg, li) {
 			var end = leg.path[leg.path.length - 1];
 			html.push("<div class='route-leg'><span class='route-stop'>" + (route.legs.length > 1 ? (li + 1) + ". " : "") + esc(leg.stop.label) + ": " +
@@ -893,10 +913,14 @@ var routePlanner = (function() {
 		return html.join("");
 	}
 
-	function footMarkup(warnings, o) {
+	function footMarkup(warnings, o, cams) {
 		var html = [];
 		if (warnings.length) {
 			html.push("<div class='route-warn'><b>Watch out</b>" + (SAFETY[o.safety] === 0 ? " (Fastest mode ignores these)" : " (no way round, or it's quicker through)") + "<br/>" + warnings.join("<br/>") + "</div>");
+		}
+		if (cams && cams.length) {
+			html.push("<div class='route-cam'>Gate cam for " + esc(cams.join(", ")) + ": <a href='" + GATE_CAM.url + "' target='_blank' rel='noopener noreferrer'>" +
+				esc(GATE_CAM.label) + " on Twitch ↗</a> <span class='route-dim'>(check before you jump)</span></div>");
 		}
 		html.push("<div class='route-data route-dim'>" + esc(dataLine()) + "</div>");
 		return html.join("");
@@ -1077,6 +1101,6 @@ var routePlanner = (function() {
 		// exposed for tests
 		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
 		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub, hubProblem: hubProblem, hubProblemText: hubProblemText, reachesKspace: reachesKspace,
-		waypoints: waypoints, recipients: recipients, homeSystems: homeSystems, planFleet: planFleet, fleetJobs: fleetJobs, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand
+		waypoints: waypoints, recipients: recipients, homeSystems: homeSystems, planFleet: planFleet, fleetJobs: fleetJobs, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand, gateCams: gateCams
 	};
 })();

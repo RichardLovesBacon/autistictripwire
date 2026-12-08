@@ -235,4 +235,10 @@ describe('Route planner', () => {
 		assert.strictEqual(small[0].route, null);
 		assert.strictEqual(small[0].hint, 'frigate');
 	});
+
+	it('names the gate-cam systems on a route, once each, in order', () => {
+		assert.deepStrictEqual(rp.gateCams([id('Jita'), id('Sivala'), id('Uedama'), id('Sivala'), id('Amarr')]), ['Sivala', 'Uedama']);
+		assert.deepStrictEqual(rp.gateCams([id('Jita'), id('Perimeter')]), []);
+		assert.deepStrictEqual(rp.gateCams(null), []);
+	});
 });
