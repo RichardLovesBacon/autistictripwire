@@ -91,7 +91,8 @@ What you get:
   long they've been in their corp, and tags such as **War target**, **New
   char** or **Cyno**.
 - **Flies with** lists the corps and alliances each pilot most often kills
-  alongside.
+  alongside. Kills by NPSI fleets (public roams with pilots from lots of
+  unrelated corps) are left out, and it says how many.
 - **Structures** (citadels, refineries, POSes, customs offices, from the
   overview or D-Scan) are listed with their owner. The owner comes from the
   overview's Corporation and Alliance columns when the paste has them, and
