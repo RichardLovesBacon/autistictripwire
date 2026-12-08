@@ -298,6 +298,8 @@ function tp_intel_tag_meta() {
 		'bomber' => array('Bomber', 'warn', 'Flies stealth bombers'),
 		'recon' => array('Recon', 'warn', 'Flies recon ships'),
 		'command' => array('Command', 'info', 'Flies command ships or command destroyers'),
+		'escalates' => array('Escalates', 'bad', 'Their kills often bring capitals or a far bigger gang than the pilots online on your mask: expect overwhelming retaliation. A guess from killmails, NPSI fleets left out.'),
+		'fair-fight' => array('Fair fight', 'ok', 'Their kills are usually by gangs no bigger than the pilots online on your mask, without capitals: a fight your mask could take. A guess from killmails, NPSI fleets left out.'),
 		'marauder' => array('Marauder', 'warn', 'Flies marauders'),
 		'covops' => array('Scout', 'info', 'Flies covert ops frigates'),
 		'awox' => array('Awoxer', 'bad', 'zKillboard marked kills of their own corp/alliance mates (awox)'),
@@ -341,7 +343,7 @@ function tp_intel_mixed_fleet(array $km, $minPilots = 7, $minGroups = 6, $maxLea
  *   $names:  typeID => item name (modules, weapons)
  *   $groups: typeID => group name (ships)
  */
-function tp_intel_profile($characterID, array $kills, array $losses, array $zkb, array $names, array $groups) {
+function tp_intel_profile($characterID, array $kills, array $losses, array $zkb, array $names, array $groups, $maskActive = null) {
 	$characterID = (int) $characterID;
 	$counts = array();
 	$hit = function($tag, $kmID) use (&$counts) { $counts[$tag][$kmID] = true; };
@@ -369,6 +371,9 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 	$allianceShare = array();
 	$mine = array(); // the pilot's own attacker entry per kill
 	$mixed = 0;      // kills by NPSI-style mixed fleets, left out of flyWith
+	$gangs = array();   // player attackers on each of the group's own kills
+	$capKills = 0;      // of those, kills with a capital, super or FAX on the mail
+	$capGroups = array('Carrier' => 1, 'Dreadnought' => 1, 'Lancer Dreadnought' => 1, 'Force Auxiliary' => 1, 'Supercarrier' => 1, 'Titan' => 1);
 	foreach ($kills as $id => $km) {
 		$attackers = isset($km['attackers']) && is_array($km['attackers']) ? $km['attackers'] : array();
 		$attackerTotal += count($attackers);
@@ -376,6 +381,16 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 		$alliances = array();
 		$isMixed = tp_intel_mixed_fleet($km);
 		if ($isMixed) $mixed++;
+		else {
+			$pilots = 0;
+			$caps = false;
+			foreach ($attackers as $a) {
+				if (empty($a['character_id'])) continue;
+				$pilots++;
+				if (isset($a['ship_type_id'], $groups[$a['ship_type_id']], $capGroups[$groups[$a['ship_type_id']]])) $caps = true;
+			}
+			if ($pilots > 0) { $gangs[] = $pilots; if ($caps) $capKills++; }
+		}
 		foreach ($attackers as $a) {
 			$cid = isset($a['character_id']) ? (int) $a['character_id'] : 0;
 			if ($cid === $characterID) { $mine[$id] = $a; continue; }
@@ -414,6 +429,11 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 		}
 	}
 
+	// How hard they hit back: the top end of their usual gang (75th
+	// percentile, so one big brawl doesn't decide it) and how often capitals
+	// land on their kills, against the pilots online on the mask.
+	$force = tp_intel_force($gangs, $capKills, $maskActive);
+
 	// Rare, telling signals count from one mail; the rest need two.
 	$strong = array('cyno', 'covert-cyno', 'ind-cyno', 'blops', 'super', 'awox');
 	$meta = tp_intel_tag_meta();
@@ -422,6 +442,10 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 		$n = isset($counts[$key]) ? count($counts[$key]) : 0;
 		if ($n === 0 || ($n < 2 && !in_array($key, $strong, true))) continue;
 		$tags[] = array('key' => $key, 'label' => $m[0], 'level' => $m[1], 'title' => $m[2], 'count' => $n);
+	}
+	if ($force['verdict'] !== null) {
+		$m = $meta[$force['verdict']];
+		$tags[] = array('key' => $force['verdict'], 'label' => $m[0], 'level' => $m[1], 'title' => $m[2], 'count' => $force['support']);
 	}
 
 	$counted = count($kills) - $mixed;
@@ -435,11 +459,47 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 	};
 	return array(
 		'tags' => $tags,
+		'force' => $force,
 		'flyWith' => array('corporations' => $top($corpShare), 'alliances' => $top($allianceShare)),
 		'npsiSkipped' => $mixed,
 		'avgFleet' => count($kills) ? round($attackerTotal / count($kills), 1) : null,
 		'sample' => array('kills' => count($kills), 'losses' => count($losses)),
 	);
+}
+
+/**
+ * Whether a pilot's group is likely to hit back harder than the mask can
+ * take ('escalates'), or with a gang the mask could fight ('fair-fight').
+ *   $gangs:      player attackers on each of their own (non-NPSI) kills
+ *   $capKills:   how many of those had a capital, super or FAX on the mail
+ *   $maskActive: pilots online on the mask now (null: unknown)
+ * Needs 5 kills to say anything. Escalates: capitals on at least 2 kills and
+ * 15% of them, or a usual gang (75th percentile) of 15+ pilots and at least
+ * twice the mask's. Fair fight: no capitals and a usual gang no bigger than
+ * the mask's online pilots (plus 2, or a quarter, whichever is more).
+ * Returns {typical, kills, capKills, maskActive, verdict, support}.
+ */
+function tp_intel_force(array $gangs, $capKills, $maskActive = null) {
+	$n = count($gangs);
+	$out = array('typical' => null, 'kills' => $n, 'capKills' => (int) $capKills, 'maskActive' => $maskActive === null ? null : (int) $maskActive, 'verdict' => null, 'support' => 0);
+	if ($n === 0) return $out;
+	sort($gangs);
+	$typical = $gangs[(int) floor(0.75 * ($n - 1))];
+	$out['typical'] = $typical;
+	if ($n < 5) return $out;
+	$active = $maskActive === null ? null : max(1, (int) $maskActive);
+	$big = $active === null ? 15 : max(15, 2 * $active);
+	if ($capKills >= 2 && $capKills >= 0.15 * $n) {
+		$out['verdict'] = 'escalates';
+		$out['support'] = $capKills;
+	} else if ($typical >= $big) {
+		$out['verdict'] = 'escalates';
+		$out['support'] = count(array_filter($gangs, function($g) use ($big) { return $g >= $big; }));
+	} else if ($active !== null && $capKills === 0 && $typical <= max($active + 2, (int) ceil($active * 1.25))) {
+		$out['verdict'] = 'fair-fight';
+		$out['support'] = $n;
+	}
+	return $out;
 }
 
 /** Newest $n entries of a zKillboard list answer, as killmail_id => zkb. */
@@ -509,8 +569,13 @@ function tp_intel_clean_pin($pilots) {
 					if (is_array($o) && ($r = $ref($o))) $fly[$kind][] = $r + array('kills' => $int(isset($o['kills']) ? $o['kills'] : 0), 'share' => (float) max(0, min(1, round($num(isset($o['share']) ? $o['share'] : 0), 2))));
 				}
 			}
+			$f = isset($pr['force']) && is_array($pr['force']) ? $pr['force'] : null;
+			$force = $f && isset($f['kills']) && is_numeric($f['kills']) && $f['kills'] > 0 ? array(
+				'typical' => max(0, $int(isset($f['typical']) ? $f['typical'] : 0)), 'kills' => $int($f['kills']), 'capKills' => max(0, $int(isset($f['capKills']) ? $f['capKills'] : 0)),
+				'maskActive' => isset($f['maskActive']) && is_numeric($f['maskActive']) ? max(0, $int($f['maskActive'])) : null,
+			) : null;
 			$profile = array(
-				'tags' => $tags, 'flyWith' => $fly,
+				'tags' => $tags, 'flyWith' => $fly, 'force' => $force,
 				'avgFleet' => isset($pr['avgFleet']) && is_numeric($pr['avgFleet']) ? round((float) $pr['avgFleet'], 1) : null,
 				'sample' => array('kills' => $int(isset($pr['sample']['kills']) ? $pr['sample']['kills'] : 0), 'losses' => $int(isset($pr['sample']['losses']) ? $pr['sample']['losses'] : 0)),
 			);
