@@ -66,6 +66,10 @@ select { background: var(--panel); color: var(--text); border: 1px solid var(--l
 .tp-card-head img { width: 32px; height: 32px; vertical-align: middle; margin-right: 6px; }
 .tp-card-head b { font-size: 14px; }
 .tp-card .tp-ship img { width: 20px; height: 20px; vertical-align: middle; margin-right: 3px; }
+.tp-intel-bar { display: flex; align-items: flex-start; gap: 8px; }
+.tp-intel-bar .tp-status { flex: 1; }
+.tp-intel-clear { padding: 0 6px; background: none; border: 0; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.tp-intel-clear:hover { color: var(--text); }
 .tp-card-close { position: absolute; top: 4px; right: 4px; padding: 0 8px; background: none; color: var(--muted); font-size: 16px; }
 .tp-card-close:hover { color: var(--text); }
 .tp-intel-orgs { margin: 0 0 8px; line-height: 22px; }

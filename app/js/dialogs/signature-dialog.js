@@ -31,7 +31,7 @@ sigDialog.openSignatureDialog = function(e) {
 			autoOpen: true,
 			resizable: false,
 			dialogClass: "dialog-noeffect ui-dialog-shadow",
-			position: {my: "center", at: "center", of: $("#signaturesWidget")},
+			position: sigDialogPosition(),
 			buttons: {
 				Delete: function() {
 					const d = $(this);
@@ -505,7 +505,7 @@ sigDialog.openSignatureDialog = function(e) {
 			}
 		});
 	} else if (!$("#dialog-signature").dialog("isOpen")) {
-		$("#dialog-signature").dialog("open");
+		$("#dialog-signature").dialog("option", "position", sigDialogPosition()).dialog("open");
 	}
 };
 
@@ -563,3 +563,10 @@ $(document).on("click", "#overwrite", function() {
 		$("#overwrite").removeAttr("disable");
 	}); 
 });
+
+// Add/Edit Signature opens in the middle of the chain map pane (the window when
+// that pane is hidden), where it covers the map rather than the sig list.
+function sigDialogPosition() {
+	const $chain = $("#chainWidget:visible");
+	return { my: "center", at: "center", of: $chain.length ? $chain : window, collision: "fit" };
+}

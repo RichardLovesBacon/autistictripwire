@@ -67,6 +67,10 @@
 .gridWidget .tp-resident { display: inline-block; margin-right: 8px; white-space: nowrap; }
 .gridWidget .tp-card { position: relative; background: var(--n-020); border: 1px solid var(--n-300); padding: 4px 6px; margin: 0 0 6px; line-height: 18px; }
 .gridWidget .tp-card-head b { font-size: 12px; }
+.gridWidget .tp-intel-bar { display: flex; align-items: flex-start; gap: 6px; margin: -2px 0 4px; min-height: 14px; }
+.gridWidget .tp-intel-bar .tp-status { flex: 1; }
+.gridWidget .tp-tool .tp-intel-clear { padding: 0 4px; background: none; border: 0; color: var(--n-600); font-size: 14px; line-height: 1; cursor: pointer; }
+.gridWidget .tp-tool .tp-intel-clear:hover { color: var(--n-880); }
 .gridWidget .tp-tool .tp-card-close { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: none; border: 0; color: var(--n-600); font-size: 14px; }
 .gridWidget .tp-tool .tp-card-close:hover { color: var(--n-880); }
 .gridWidget .tp-intel-orgs { margin: 0 0 8px; line-height: 22px; }

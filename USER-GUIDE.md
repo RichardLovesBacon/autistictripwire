@@ -50,10 +50,11 @@ and Structures on the right.
 ## Chain map and signatures
 
 Paste your probe scanner results into Signatures as usual. The list sorts
-itself by sig ID after each paste. Holes you jump through are added to the
+itself by type (Data, Gas, Relic..., holes last) and then by sig ID after
+each paste, and keeps that order until you click another column. Holes you jump through are added to the
 chain on their own.
 
-Each system on the map can have a small **status tag** on its top-right
+Each system on the map can have a small **status tag** on its top-left
 corner, so it never covers the system's class or name. The tag holds a
 segment for each thing going on there, most urgent first. It shows up to
 three segments, and "+2" means two more. Hover over a segment for its
