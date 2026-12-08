@@ -262,6 +262,20 @@ tripwire.fleet = (function() {
 
 	// Roster ---------------------------------------------------------------
 
+	/**
+	 * Your characters' fleet status lines, without the ones EVE says are
+	 * offline (they can't boss or join a fleet). A character whose online
+	 * state isn't known yet stays. Returns {shown, hidden}.
+	 */
+	function onlineChars(chars, esiChars) {
+		var shown = [], hidden = 0;
+		(chars || []).forEach(function(c) {
+			var e = esiChars && esiChars[c.characterID];
+			if (e && e.online === false) { hidden++; } else { shown.push(c); }
+		});
+		return { shown: shown, hidden: hidden };
+	}
+
 	function charLine(c) {
 		var cls = "tp-muted", text = "Not in a fleet";
 		if (c.status === "boss") { cls = "tp-ok"; text = "Fleet boss" + (c.canWrite ? "" : " (read only: no write scope)"); }
@@ -361,8 +375,11 @@ tripwire.fleet = (function() {
 		if (!data) { $b.html("<p class='tp-status'>Loading fleet…</p>"); return; }
 		if (data.error) { $b.html("<p class='tp-status tp-bad'>" + esc(data.error) + "</p>"); return; }
 		var out = [], now = nowSec();
-		var chars = data.characters || [];
-		if (chars.length) { out.push("<div class='fleet-chars'>" + chars.map(charLine).join("") + "</div>"); }
+		var chars = onlineChars(data.characters, tripwire.esi && tripwire.esi.characters);
+		if (chars.shown.length || chars.hidden) {
+			out.push("<div class='fleet-chars'>" + chars.shown.map(charLine).join("") +
+				(chars.hidden ? "<span class='fleet-char tp-muted'>" + chars.hidden + " offline " + (chars.hidden === 1 ? "character" : "characters") + " hidden</span>" : "") + "</div>");
+		}
 		if (!data.scopesEnabled) {
 			out.push("<p class='tp-foot'>Fleet scopes are off: add esi-fleets.read_fleet.v1 and esi-fleets.write_fleet.v1 to your EVE application, set ENABLE_FLEET_SCOPES, then remove and re-add your characters.</p>");
 		}
@@ -784,7 +801,7 @@ tripwire.fleet = (function() {
 	return {
 		poll: poll, renderMap: renderMap, layout: layout, bySystem: bySystem, stats: stats, pilotNames: pilotNames,
 		pool: pool, emptyTemplate: emptyTemplate, roleLabel: roleLabel, ago: ago, readEditor: readEditor,
-		composition: composition, doctrine: doctrine, slots: slots, ownFleets: ownFleets,
+		composition: composition, doctrine: doctrine, slots: slots, ownFleets: ownFleets, onlineChars: onlineChars,
 		/** The fleets this user is boss of, from the last roster read ([] before the first). */
 		mine: function() { return ownFleets(data); },
 		/** Whether the roster has been read at all, and fleet scopes are on. */
