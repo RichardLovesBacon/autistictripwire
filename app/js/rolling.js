@@ -228,13 +228,16 @@ tripwire.rolling = (function() {
 
 	function fetchSummary() {
 		clearTimeout(timer);
-		if (document.hidden) { timer = setTimeout(fetchSummary, POLL_MS); return; }
+		// Every 8 seconds while the HUD is open (even with the tab in the background, as it will be while you play).
+		var wait = hud ? HUD_POLL_MS : POLL_MS;
+		if (document.hidden && !hud) { timer = setTimeout(fetchSummary, wait); return; }
 		$.ajax({ url: "mass.php", type: "POST", data: { mode: "summary" }, dataType: "JSON" })
 			.done(function(data) {
 				var next = summarise(data && data.jumps, appData.mass);
 				if (JSON.stringify(next) !== JSON.stringify(summary)) { summary = next; renderMap(); }
+				renderHud();	// the time stamp and anything else that moved
 			})
-			.always(function() { timer = setTimeout(fetchSummary, POLL_MS); });
+			.always(function() { clearTimeout(timer); timer = setTimeout(fetchSummary, hud ? HUD_POLL_MS : POLL_MS); });
 	}
 
 	// --- Fitted prop mod and Higgs, from ESI assets (fit_api.php, fit.inc.php) ---
@@ -368,12 +371,13 @@ tripwire.rolling = (function() {
 				"From their Tracking card, shared on this mask by their Tripwire (no fit read for this ship)" }, shared: true };
 	}
 
-	function pilots(c) {
+	function pilots(c, st) {
+		st = st || dialogState;
 		return rollers().map(function(r) {
 			var ship = appData.mass[r.shipTypeID];
-			var side = r.systemID == dialogState.home ? "home" : (r.systemID == c.a || r.systemID == c.b) ? "far" : "away";
+			var side = r.systemID == st.home ? "home" : (r.systemID == c.a || r.systemID == c.b) ? "far" : "away";
 			var base = { id: r.id, name: r.name, own: r.own, ship: ship ? ship.typeName : (r.shipName || "?"),
-				mass: ship ? parseFloat(ship.mass) : 0, side: side, docked: !!r.stationID, included: !dialogState.excluded[r.id] };
+				mass: ship ? parseFloat(ship.mass) : 0, side: side, docked: !!r.stationID, included: !st.excluded[r.id] };
 			if (r.own) {
 				var mo = tracking.massOptions(r.id), fit = fitFor(r.id);
 				return Object.assign(base, { higgs: mo.higgs, prop: mo.prop, propMass: fit && fit.prop ? fit.prop.mass : null,
@@ -393,7 +397,9 @@ tripwire.rolling = (function() {
 	}
 
 	function refreshDialog() {
-		if (typeof document === "undefined" || !dialogState.wormholeID || !$("#dialog-mass").is(":visible")) { return; }
+		if (typeof document === "undefined") { return; }
+		renderHud();
+		if (!dialogState.wormholeID || !$("#dialog-mass").is(":visible")) { return; }
 		renderPlanner(dialogState.used, dialogState.wormholeID);
 	}
 
@@ -428,7 +434,7 @@ tripwire.rolling = (function() {
 			html += "<p class='tp-status'>It may have gone " + implied.maybe + ". Setting the stage from Show Info narrows the estimate.</p>";
 		}
 
-		html += "<h4>Rolling plan</h4><p>Home side: <select id='rolling-home'>" +
+		html += "<h4>Rolling plan <button type='button' class='rolling-open-hud' data-tooltip='A small window that stays open while you roll: who jumps next, hot or cold, and buttons to set the hole&#39;s stage from Show Info. It plans again as jumps are logged and pilots move.'>Open HUD</button></h4><p>Home side: <select id='rolling-home'>" +
 			[c.a, c.b].map(function(id) { return "<option value='" + id + "'" + (id == dialogState.home ? " selected" : "") + ">" + esc(sysName(id)) + "</option>"; }).join("") +
 			"</select> <label><input type='checkbox' id='rolling-hot'" + (dialogState.allowHot ? " checked" : "") + "> Allow hot jumps</label></p>";
 
@@ -478,31 +484,143 @@ tripwire.rolling = (function() {
 		return html;
 	}
 
+	/** Set a hole's mass stage (stable, destab, critical) on its signature for the mask, then plan again. */
+	function setStage(wormholeID, stage) {
+		var c = connection(wormholeID);
+		if (!c || !stage || c.wormhole.mass === stage) { return; }
+		var built = tripwire.signaturePayload.changeWormhole(c.wormhole.id, { mass: stage });
+		if (!built) { return; }
+		var systemID = viewingSystemID;
+		tripwire.refresh("refresh", built.payload, function(data) {
+			if (data.resultSet && data.resultSet[0].result == true) {
+				tripwire.signaturePayload.recordUndo(systemID, "update", built.undo);
+			}
+			c.wormhole.mass = stage; refreshDialog(); renderMap();
+		});
+	}
+
+	// --- Rolling HUD: a small window that stays open while the hole is rolled ---
+	// It plans from the live data every time anything changes (jumps logged by
+	// the mask, pilots' locations, the hole's stage), so it always shows what
+	// to do from where everyone is now: who jumps next, which way, hot or cold.
+
+	var HUD_POLL_MS = 8 * 1000;
+	var hud = null;    // {wormholeID, home, allowHot, excluded} while the HUD is open
+
+	/**
+	 * Each pilot's jumps in a wave, in order: [{id, name, ship, out: step|null,
+	 * home: step|null}] with step.n the jump's place in the wave (1-based).
+	 */
+	function waveRows(w) {
+		var rows = {}, order = [];
+		w.steps.forEach(function(s, i) {
+			if (!rows[s.id]) { rows[s.id] = { id: s.id, name: s.name, ship: s.ship, out: null, home: null }; order.push(s.id); }
+			rows[s.id][s.dir === "out" ? "out" : "home"] = Object.assign({ n: i + 1 }, s);
+		});
+		return order.map(function(id) { return rows[id]; });
+	}
+
+	function syncHud() {
+		if (hud && hud.wormholeID === dialogState.wormholeID) {
+			hud.home = dialogState.home; hud.allowHot = dialogState.allowHot; hud.excluded = Object.assign({}, dialogState.excluded);
+		}
+	}
+
+	function openHud() {
+		if (!dialogState.wormholeID) { return; }
+		hud = { wormholeID: dialogState.wormholeID, home: dialogState.home, allowHot: dialogState.allowHot, excluded: Object.assign({}, dialogState.excluded) };
+		var $d = $("#rolling-hud");
+		if (!$d.length) { $d = $("<div id='rolling-hud'></div>").appendTo("body"); }
+		if (!$d.hasClass("ui-dialog-content")) {
+			$d.dialog({
+				autoOpen: false, modal: false, resizable: true, width: 380,
+				dialogClass: "dialog-noeffect ui-dialog-shadow rolling-hud-dialog",
+				position: { my: "right top", at: "right-20 top+80", of: window },
+				close: function() { hud = null; }
+			});
+		}
+		$d.dialog("open");
+		renderHud();
+		fetchSummary();
+	}
+
+	function stageButton(stage, label, current, tip) {
+		return "<button type='button' class='rolling-hud-stage" + (current === stage ? " active " + stage : "") + "' data-stage='" + stage + "' data-tooltip='" + esc(tip) + "'>" + label + "</button>";
+	}
+
+	function renderHud() {
+		if (!hud || typeof document === "undefined") { return; }
+		var $d = $("#rolling-hud");
+		if (!$d.length || !$d.dialog("isOpen")) { return; }
+		var c = connection(hud.wormholeID);
+		var sysName = function(id) { return tripwire.systems[id] ? tripwire.systems[id].name : id; };
+		if (!c || !c.type.mass) { $d.html("<p class='tp-status'>This hole is gone from the chain map, or has no type to plan with.</p>"); return; }
+		var far = hud.home == c.a ? c.b : c.a;
+		$d.dialog("option", "title", "Rolling " + sysName(hud.home) + " \u21C4 " + sysName(far));
+		var s = summary[hud.wormholeID] || { used: 0, jumps: 0 };
+		var e = estimate(c.type.mass, s.used, c.wormhole.mass);
+		var ps = pilots(c, hud).filter(function(p) { return p.included && p.side !== "away"; });
+		var r = plan({ min: e.min, max: e.max, jumpLimit: c.type.jump, allowHot: hud.allowHot, ships: ps });
+
+		var html = "<div class='rolling-hud-head'><b>About " + range(e) + " left</b> <span class='tp-muted'>· " + s.jumps + (s.jumps === 1 ? " jump" : " jumps") + " logged · " +
+			new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + "</span></div>";
+		html += "<div class='rolling-hud-stages'>Show Info says: " +
+			stageButton("stable", "Stable", c.wormhole.mass, "Not yet reduced: over 50% of its mass left") +
+			stageButton("destab", "Reduced", c.wormhole.mass, "\u201CThis wormhole has had its stability reduced\u201D: 10-50% left") +
+			stageButton("critical", "Critical", c.wormhole.mass, "\u201CThis wormhole has had its stability critically disrupted\u201D: under 10% left") + "</div>";
+		r.warnings.forEach(function(w) { html += "<p class='rolling-warn'>" + esc(w) + "</p>"; });
+		if (!ps.length) {
+			html += "<p class='tp-status'>" + esc(rollers().length ? "Nobody in your fleet is at the hole." : noRollersText()) + "</p>";
+		} else if (!r.waves.length) {
+			html += "<p class='rolling-warn'>" + esc(r.stuck || "Nothing to plan.") + "</p>";
+		} else {
+			var next = r.waves[0].steps[0];
+			html += "<div class='rolling-hud-next'>Next: <b>" + esc(next.name) + "</b> jumps " + (next.dir === "out" ? "OUT to " + esc(sysName(far)) : "HOME to " + esc(sysName(hud.home))) +
+				" <span class='rolling-hud-mode " + (next.hot ? "hot'>HOT" : "cold'>COLD") + "</span> <span class='tp-muted'>" + kt(next.mass) + "</span></div>";
+			r.waves.forEach(function(w, wi) {
+				var title = w.homecoming ? "Bring everyone home" : "Wave " + (r.waves[0].homecoming ? wi : wi + 1);
+				html += "<table class='rolling-hud-wave" + (wi === 0 ? " current" : "") + "'><caption>" + title + " <span class='tp-muted'>(" + kt(w.total) + ")</span>" +
+					(w.outcome === "closes" ? " <b class='critical'>closes it</b>" : w.outcome === "may-close" ? " <b class='destab'>may close it</b>" : "") + "</caption>" +
+					"<tr><th>Pilot</th><th>Out</th><th>Home</th></tr>";
+				waveRows(w).forEach(function(row) {
+					var cell = function(st) {
+						if (!st) { return "<td class='tp-muted'>\u2013</td>"; }
+						var risk = st.risk === "closes" ? " critical" : st.risk === "may-close" ? " destab" : "";
+						return "<td><span class='rolling-hud-n'>" + st.n + "</span> <span class='rolling-hud-mode " + (st.hot ? "hot'>HOT" : "cold'>COLD") + "</span>" +
+							"<span class='tp-muted" + risk + "'> " + kt(st.mass) + (st.risk !== "safe" ? (st.risk === "closes" ? " closes" : " may close") : "") + "</span></td>";
+					};
+					html += "<tr><td>" + esc(row.name) + "<br><span class='tp-muted'>" + esc(row.ship) + "</span></td>" + cell(row.out) + cell(row.home) + "</tr>";
+				});
+				html += "</table>";
+				if (w.outcome === "open") { html += "<div class='tp-muted rolling-hud-after'>Leaves about " + range(w.after) + "</div>"; }
+			});
+			if (r.stuck) { html += "<p class='rolling-warn'>" + esc(r.stuck) + "</p>"; }
+		}
+		html += "<p class='tp-foot'>Plans again from where everyone is now each time a jump is logged, a pilot moves or the stage changes. Set the stage from Show Info after each wave.</p>";
+		$d.find("[data-tooltip]").each(function() { if (typeof Tooltips !== "undefined") { Tooltips.detach($(this)); } });
+		$d.html(html);
+		if (typeof Tooltips !== "undefined") { Tooltips.attach($d.find("[data-tooltip]")); }
+	}
+
 	if (typeof document !== "undefined" && typeof $ === "function" && $.fn) {
-		$(document).on("change", "#rolling-home", function() { dialogState.home = this.value; refreshDialog(); });
-		$(document).on("change", "#rolling-hot", function() { dialogState.allowHot = this.checked; refreshDialog(); });
-		$(document).on("change", ".rolling-include", function() { dialogState.excluded[this.dataset.id] = !this.checked; refreshDialog(); });
+		$(document).on("change", "#rolling-home", function() { dialogState.home = this.value; syncHud(); refreshDialog(); });
+		$(document).on("change", "#rolling-hot", function() { dialogState.allowHot = this.checked; syncHud(); refreshDialog(); });
+		$(document).on("change", ".rolling-include", function() { dialogState.excluded[this.dataset.id] = !this.checked; syncHud(); refreshDialog(); });
+		$(document).on("click", ".rolling-open-hud", function(e) { e.preventDefault(); openHud(); });
+		$(document).on("click", ".rolling-hud-stage", function(e) {
+			e.preventDefault();
+			if (hud) { setStage(hud.wormholeID, this.dataset.stage); }
+		});
 		$(document).on("click", ".rolling-set-stage", function(e) {
 			e.preventDefault();
-			var c = connection(dialogState.wormholeID);
-			if (!c) { return; }
-			var stage = this.dataset.stage;
-			var built = tripwire.signaturePayload.changeWormhole(c.wormhole.id, { mass: stage });
-			if (!built) { return; }
-			var systemID = viewingSystemID;
-			tripwire.refresh("refresh", built.payload, function(data) {
-				if (data.resultSet && data.resultSet[0].result == true) {
-					tripwire.signaturePayload.recordUndo(systemID, "update", built.undo);
-				}
-				c.wormhole.mass = stage; refreshDialog(); renderMap();
-			});
+			setStage(dialogState.wormholeID, this.dataset.stage);
 		});
 		$(function() { setTimeout(fetchSummary, 3000); setTimeout(fetchFits, 6000); });
 	}
 
 	return {
 		jumpMass: jumpMass, parseFlags: parseFlags, summarise: summarise, estimate: estimate,
-		impliedStage: impliedStage, plan: plan, fleetRollers: fleetRollers, sharedGear: sharedGear,
+		impliedStage: impliedStage, plan: plan, fleetRollers: fleetRollers, sharedGear: sharedGear, waveRows: waveRows, openHud: openHud,
 		renderMap: renderMap, renderPlanner: renderPlanner, refreshDialog: refreshDialog,
 		refresh: fetchSummary, fitFor: fitFor, fitNote: fitNote, fetchFits: fetchFits, shipChanged: shipChanged
 	};

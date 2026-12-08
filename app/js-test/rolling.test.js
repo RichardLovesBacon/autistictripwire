@@ -153,4 +153,17 @@ describe('Wormhole rolling', () => {
 		const rollers = r.fleetRollers([{ members: [{ characterID: 5, name: 'Other', shipTypeID: 641, gear: { higgs: true } }] }], {});
 		assert.deepStrictEqual(rollers[0].gear, { higgs: true });
 	});
+
+	it('lays out a wave for the HUD: each pilot\'s out and home jump with its place in the wave', () => {
+		const w = { steps: [
+			{ id: 'a', name: 'A', ship: 'Megathron', dir: 'out', hot: true, mass: 1, risk: 'safe' },
+			{ id: 'b', name: 'B', ship: 'Onyx', dir: 'out', hot: false, mass: 1, risk: 'safe' },
+			{ id: 'a', name: 'A', ship: 'Megathron', dir: 'home', hot: false, mass: 1, risk: 'safe' },
+			{ id: 'b', name: 'B', ship: 'Onyx', dir: 'home', hot: true, mass: 1, risk: 'may-close' },
+		] };
+		const rows = r.waveRows(w);
+		assert.deepStrictEqual(rows.map((x) => [x.name, x.out.n, x.out.hot, x.home.n, x.home.hot]), [['A', 1, true, 3, false], ['B', 2, false, 4, true]]);
+		const homecoming = r.waveRows({ steps: [{ id: 'c', name: 'C', ship: 'X', dir: 'home', hot: false, mass: 1, risk: 'safe' }] });
+		assert.deepStrictEqual([homecoming[0].out, homecoming[0].home.n], [null, 1]);
+	});
 });

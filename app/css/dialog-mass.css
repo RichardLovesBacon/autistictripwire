@@ -64,3 +64,27 @@
 
 /* Recorded mass badge on chain map connections */
 #rolling-pilots .rolling-fit { font-size: .85em; opacity: .75; }
+
+/* Rolling HUD (rolling.js openHud): stays open while the hole is rolled. */
+.rolling-hud-dialog .ui-dialog-content { padding: 6px 8px; font-size: 12px; }
+#rolling-hud .rolling-hud-head { margin-bottom: 4px; }
+#rolling-hud .rolling-hud-stages { margin: 4px 0 6px; }
+#rolling-hud .rolling-hud-stage { margin-left: 3px; padding: 1px 8px; background: var(--n-100); color: var(--n-700); border: 1px solid var(--n-300); border-radius: 3px; cursor: pointer; }
+#rolling-hud .rolling-hud-stage:hover { color: var(--n-880); }
+#rolling-hud .rolling-hud-stage.active { color: var(--n-000); font-weight: bold; }
+#rolling-hud .rolling-hud-stage.active.stable { background: var(--data-good); color: #111; }
+#rolling-hud .rolling-hud-stage.active.destab { background: var(--data-warn); color: #111; }
+#rolling-hud .rolling-hud-stage.active.critical { background: var(--data-danger); }
+#rolling-hud .rolling-hud-next { margin: 6px 0; padding: 5px 7px; font-size: 14px; background: var(--n-100); border-left: 3px solid var(--data-info); }
+#rolling-hud .rolling-hud-mode { display: inline-block; min-width: 34px; padding: 0 4px; border-radius: 3px; text-align: center; font-weight: bold; font-size: 11px; }
+#rolling-hud .rolling-hud-mode.hot { background: var(--data-warn); color: #111; }
+#rolling-hud .rolling-hud-mode.cold { background: var(--data-info); color: var(--n-000); }
+#rolling-hud .rolling-hud-n { color: var(--n-600); font-size: 10px; }
+#rolling-hud table.rolling-hud-wave { width: 100%; border-collapse: collapse; margin-top: 6px; opacity: .75; }
+#rolling-hud table.rolling-hud-wave.current { opacity: 1; }
+#rolling-hud table.rolling-hud-wave caption { text-align: left; font-weight: bold; padding: 2px 0; }
+#rolling-hud table.rolling-hud-wave th { text-align: left; color: var(--n-600); font-weight: normal; border-bottom: 1px solid var(--n-300); }
+#rolling-hud table.rolling-hud-wave td { padding: 2px 4px 2px 0; vertical-align: top; border-bottom: 1px solid var(--n-200); }
+#rolling-hud .rolling-hud-after { margin: 2px 0 4px; }
+#rolling-hud .critical { color: var(--data-danger); }
+#rolling-hud .destab { color: var(--data-warn); }
