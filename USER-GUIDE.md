@@ -202,7 +202,13 @@ with the ship they were in.
 - **Mass dialog:** right-click a system, then **Mass**. It shows the jump log,
   the mass left, and a **Rolling plan**. The pilots are the members of the
   fleet you're boss of, so form a fleet first. Pick the **Home side** and
-  untick anyone who isn't rolling. The plan lists each wave, who jumps hot or cold, and keeps every
+  untick anyone who isn't rolling.
+- **Rolling HUD:** **Open HUD** in the rolling plan opens a small window you
+  can keep open while you roll. It shows who jumps next, which way and
+  **HOT** or **COLD**, and every pilot's jumps for each wave. When Show Info
+  says the hole's stability is reduced or critical, click **Reduced** or
+  **Critical** and the plan updates for everyone. It also updates by itself as
+  jumps are logged and pilots move. The plan lists each wave, who jumps hot or cold, and keeps every
   jump but the last of a wave under the smallest mass that could be left, so
   the hole can only close on a pilot's jump home. After a wave that might
   close it, check Show Info, set the hole's stage on the signature, and the
