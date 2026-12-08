@@ -99,11 +99,11 @@ Click the layout icon (top right, "Customize layout") to drag panels by their he
 
 A layout saved before this grid (50px cells) is ignored once, so everyone starts from the fitted default.
 
-The Signatures list sorts itself by sig ID after every paste.
+The Signatures list sorts itself by Type (sites A-Z by kind, then unscanned sigs, then all wormholes together whatever their hole type) and then by sig ID after every paste, and keeps that order as sigs are added or edited until you click another column.
 
 ### Chain map status tag
 
-Everything the chain map knows about a system goes into one small **status tag** on the node's top-right corner, clear of the system's class and name (`app/js/node-status.js`). Each item is a segment with a glyph and a count, coloured by urgency (red, amber, green, blue, grey): ☠ live kills, ◉ scout intel, ⇅ hole mass and ⚑ fleet members. Up to three segments show, most urgent first (kills, then intel, mass and fleet when equally urgent), and "+n" stands for the rest. Each segment keeps its own tooltip and click (open the intel, open zKillboard), and right-clicking an intel segment clears it. Features report into the tag with `tripwire.nodeStatus.set(source, items)`.
+Everything the chain map knows about a system goes into one small **status tag** on the node's top-left corner, just outside the box, clear of the system's class, name and icons (`app/js/node-status.js`). Each item is a segment with a glyph and a count, coloured by urgency (red, amber, green, blue, grey): ☠ live kills, ◉ scout intel, ⇅ hole mass and ⚑ fleet members. Up to three segments show, most urgent first (kills, then intel, mass and fleet when equally urgent), and "+n" stands for the rest. Each segment keeps its own tooltip and click (open the intel, open zKillboard), and right-clicking an intel segment clears it. Features report into the tag with `tripwire.nodeStatus.set(source, items)`.
 
 ### Pilot intel and price check
 
