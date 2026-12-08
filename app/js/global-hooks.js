@@ -951,7 +951,18 @@ $("#sigTable").tablesorter({
 	duplicateSpan: false,
 	// Type then signature ID unless the user has picked another column
 	sortList: SIG_DEFAULT_SORT,
+	// Whatever column is sorted on (Type, Age, Leads To...), rows that tie stay
+	// in signature ID order, so groups such as all the wormholes are alphabetized.
+	sortAppend: [[0, 0]],
 	widgets: ['saveSort'],
+});
+
+// Clicking a header a third time turns sorting off (sortReset); put the table
+// back in its standard Type-then-ID order rather than leaving rows jumbled.
+$("#sigTable").on("sortEnd", function() {
+	if (this.config && (!this.config.sortList || !this.config.sortList.length)) {
+		setTimeout(sortSigTableDefault, 0);
+	}
 });
 
 // Re-sort the signatures table after rows are added, edited or removed.
