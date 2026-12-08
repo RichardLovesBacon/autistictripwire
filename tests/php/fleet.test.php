@@ -206,5 +206,31 @@ unset($GLOBALS['tp_fleet_esi_stub']);
 
 check(tp_fleet_error_text(array('status' => 403, 'error' => 'HTTP 403')) === 'ESI refused: only the fleet boss can do this', 'boss-only error text');
 
+// Shared fitting status from other accounts on the mask
+$fl = tp_fleet_mass_flags('Megathron|hp50');
+check($fl === array('hot' => true, 'higgs' => true, 'propMass' => 50000), 'mass flags parsed', json_encode($fl));
+check(tp_fleet_mass_flags('Megathron') === array('hot' => false, 'higgs' => false, 'propMass' => null), 'no flags');
+$snaps = array(array('fleetID' => '1', 'members' => array(
+	array('characterID' => 10, 'shipTypeID' => 641),	// tracked, fit read for this ship
+	array('characterID' => 11, 'shipTypeID' => 641),	// tracked in another ship type now: stale
+	array('characterID' => 12, 'shipTypeID' => 641),	// not tracked on this mask
+	array('characterID' => 13, 'shipTypeID' => 641),	// fit read for an older ship
+)));
+$tracking = array(
+	array('characterID' => 10, 'shipID' => '500', 'shipTypeID' => 641, 'shipTypeName' => 'Megathron|hp100', 'online' => 1),
+	array('characterID' => 11, 'shipID' => '501', 'shipTypeID' => 24690, 'shipTypeName' => 'Hyperion|h', 'online' => 1),
+	array('characterID' => 13, 'shipID' => '503', 'shipTypeID' => 641, 'shipTypeName' => 'Megathron', 'online' => 0),
+);
+$fits = array(
+	array('characterID' => 10, 'shipID' => '500', 'status' => 'ok', 'propName' => '100MN Afterburner II', 'propMass' => 50000000, 'higgs' => 'Large Higgs Anchor I', 'readAt' => 1000),
+	array('characterID' => 13, 'shipID' => '999', 'status' => 'ok', 'propName' => '500MN Microwarpdrive II', 'propMass' => 50000000, 'higgs' => null, 'readAt' => 900),
+);
+$g = tp_fleet_attach_gear($snaps, $tracking, $fits)[0]['members'];
+check($g[0]['gear']['hot'] && $g[0]['gear']['higgs'] && $g[0]['gear']['propMass'] === 100000 && $g[0]['gear']['online'], 'tracked member gets flags', json_encode($g[0]));
+check($g[0]['gear']['fit'] === array('status' => 'ok', 'prop' => array('name' => '100MN Afterburner II', 'mass' => 50000000), 'higgs' => 'Large Higgs Anchor I', 'readAt' => 1000), 'fit for the current ship shared');
+check(!isset($g[1]['gear']), 'flags for another ship type are not used');
+check(!isset($g[2]['gear']), 'untracked member has no gear');
+check(isset($g[3]['gear']) && $g[3]['gear']['fit'] === null && !$g[3]['gear']['online'], 'fit for an older ship dropped, flags kept');
+
 echo PHP_EOL . ($failures ? $failures . ' FAILED' : 'all passed') . PHP_EOL;
 exit($failures ? 1 : 0);
