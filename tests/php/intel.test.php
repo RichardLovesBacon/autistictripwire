@@ -334,10 +334,18 @@ check($pf['npsiSkipped'] === 1, 'profile counts skipped NPSI kills', json_encode
 $allyIDs = array_map(function($o) { return $o['id']; }, $pf['flyWith']['alliances']);
 check(in_array(99000002, $allyIDs, true) && !in_array(99100000, $allyIDs, true), 'profile: NPSI groups not in Flies with, gang ally is', json_encode($allyIDs));
 check($pf['flyWith']['alliances'][0]['share'] === 0.5, 'profile: share is of the kills that count', json_encode($pf['flyWith']['alliances'][0]));
-$oa = tp_intel_org_associates(array($npsiKm, $gangKm), array('corporation' => array(98000001), 'alliance' => array(99000001)));
+$oa = tp_intel_org_associates(array($npsiKm, $gangKm, $gangKm), array('corporation' => array(98000001), 'alliance' => array(99000001)));
 $withIDs = array_map(function($o) { return $o['id']; }, $oa['flyWith']);
 check($oa['npsiSkipped'] === 1 && in_array(99000002, $withIDs, true) && !in_array(99100000, $withIDs, true), 'org card: NPSI kill left out of Flies with', json_encode($oa));
 check(count($oa['targets']) === 2, 'org card: NPSI victims still count as targets');
+check(count(tp_intel_org_associates(array($gangKm), array('corporation' => array(98000001), 'alliance' => array(99000001)))['flyWith']) === 0, 'org card: one shared kill is not "flies with"');
+// A small NPSI gang: one of ours and six pilots from five other groups.
+$smallNpsi = array('attackers' => array($att(95000001, 98000001, 99000001), $att(95000601, 98400000, 99400000), $att(95000602, 98400000, 99400000), $att(95000603, 98400001), $att(95000604, 98400002), $att(95000605, 98400003, 99400003), $att(95000606, 98400004, 99400004)), 'victim' => array('corporation_id' => 98777780));
+check(tp_intel_mixed_fleet($smallNpsi) === true, 'NPSI: a 7-pilot gang from 6 groups counts');
+$ownSeven = array('attackers' => array(), 'victim' => array('corporation_id' => 98777781));
+for ($i = 0; $i < 5; $i++) $ownSeven['attackers'][] = $att(95000700 + $i, 98000001, 99000001);
+$ownSeven['attackers'][] = $att(95000710, 98500000); $ownSeven['attackers'][] = $att(95000711, 98500001);
+check(tp_intel_mixed_fleet($ownSeven) === false, 'NPSI: a corp\'s own 7-pilot gang with third parties is not');
 
 echo $failures ? "$failures failure(s)" . PHP_EOL : 'all passed' . PHP_EOL;
 exit($failures ? 1 : 0);
