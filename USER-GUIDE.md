@@ -98,7 +98,9 @@ What you get:
   char** or **Cyno**.
 - **Flies with** lists the corps and alliances each pilot most often kills
   alongside. Kills by NPSI fleets (public roams with pilots from lots of
-  unrelated corps) are left out, and it says how many.
+  unrelated corps, big or small) are left out, and it says how many. On a
+  corp or alliance card, a group has to be on at least 2 of their kills to
+  count.
 - **Structures** (citadels, refineries, POSes, customs offices, from the
   overview or D-Scan) are listed with their owner. The owner comes from the
   overview's Corporation and Alliance columns when the paste has them, and
