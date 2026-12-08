@@ -9,6 +9,7 @@ if (!isset($_SESSION['userID'])) {
 	exit();
 }
 $userID = (int) $_SESSION['userID'];
+$maskID = isset($_SESSION['mask']) ? $_SESSION['mask'] : null;
 session_write_close();
 
 require_once('../config.php');
@@ -29,6 +30,7 @@ if (is_array($raw) && isset($raw['ships']) && is_array($raw['ships'])) {
 
 try {
 	$chars = tp_fit_for_user($mysql, $userID, $ships);
+	try { tp_fit_share($mysql, $maskID, $chars); } catch (Throwable $e) { error_log('fit_api share: ' . $e->getMessage()); }	// db-update.php not run yet
 	tp_json_out(array('scopeEnabled' => true, 'now' => time(), 'characters' => $chars ? $chars : new stdClass()));
 } catch (Throwable $e) {
 	error_log('fit_api: ' . $e->getMessage());
