@@ -306,6 +306,32 @@ function tp_intel_tag_meta() {
 }
 
 /**
+ * Whether a kill was made by an NPSI-style mixed fleet (public roams such as
+ * Spectre Fleet or Bombers Bar): pilots from many unrelated groups, none of
+ * them leading. Those say nothing about who a pilot or group flies with, so
+ * "Flies with" leaves them out. NPSI pilots keep their own corps, so the
+ * mix of groups is the only sign on the mail.
+ * A kill counts when it has at least $minPilots player attackers from at
+ * least $minGroups groups (alliance, or corp without one; each NPC corp pilot
+ * is a group of their own) and the largest group is under $maxLead of them.
+ */
+function tp_intel_mixed_fleet(array $km, $minPilots = 10, $minGroups = 6, $maxLead = 0.4) {
+	$attackers = isset($km['attackers']) && is_array($km['attackers']) ? $km['attackers'] : array();
+	$groups = array();
+	$pilots = 0;
+	foreach ($attackers as $a) {
+		if (empty($a['character_id'])) continue;	// NPCs and structures
+		$pilots++;
+		if (!empty($a['alliance_id'])) $k = 'a' . (int) $a['alliance_id'];
+		else if (!empty($a['corporation_id']) && !tp_intel_npc_corp($a['corporation_id'])) $k = 'c' . (int) $a['corporation_id'];
+		else $k = 'p' . (int) $a['character_id'];	// NPC corp: unaffiliated
+		$groups[$k] = (isset($groups[$k]) ? $groups[$k] : 0) + 1;
+	}
+	if ($pilots < $minPilots || count($groups) < $minGroups) return false;
+	return max($groups) / $pilots < $maxLead;
+}
+
+/**
  * Build a profile from ESI killmails.
  *   $kills:  killmails the pilot was an attacker on
  *   $losses: killmails the pilot was the victim of
@@ -340,15 +366,18 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 	$corpShare = array();
 	$allianceShare = array();
 	$mine = array(); // the pilot's own attacker entry per kill
+	$mixed = 0;      // kills by NPSI-style mixed fleets, left out of flyWith
 	foreach ($kills as $id => $km) {
 		$attackers = isset($km['attackers']) && is_array($km['attackers']) ? $km['attackers'] : array();
 		$attackerTotal += count($attackers);
 		$corps = array();
 		$alliances = array();
+		$isMixed = tp_intel_mixed_fleet($km);
+		if ($isMixed) $mixed++;
 		foreach ($attackers as $a) {
 			$cid = isset($a['character_id']) ? (int) $a['character_id'] : 0;
 			if ($cid === $characterID) { $mine[$id] = $a; continue; }
-			if ($cid <= 0) continue; // NPCs and structures
+			if ($cid <= 0 || $isMixed) continue; // NPCs and structures; NPSI fleets say nothing about company
 			if (!empty($a['corporation_id'])) $corps[(int) $a['corporation_id']] = true;
 			if (!empty($a['alliance_id'])) $alliances[(int) $a['alliance_id']] = true;
 		}
@@ -393,17 +422,19 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
 		$tags[] = array('key' => $key, 'label' => $m[0], 'level' => $m[1], 'title' => $m[2], 'count' => $n);
 	}
 
-	$top = function(array $share) use ($kills) {
+	$counted = count($kills) - $mixed;
+	$top = function(array $share) use ($counted) {
 		arsort($share);
 		$out = array();
 		foreach (array_slice($share, 0, 5, true) as $id => $n) {
-			$out[] = array('id' => (int) $id, 'kills' => $n, 'share' => count($kills) ? round($n / count($kills), 2) : 0);
+			$out[] = array('id' => (int) $id, 'kills' => $n, 'share' => $counted ? round($n / $counted, 2) : 0);
 		}
 		return $out;
 	};
 	return array(
 		'tags' => $tags,
 		'flyWith' => array('corporations' => $top($corpShare), 'alliances' => $top($allianceShare)),
+		'npsiSkipped' => $mixed,
 		'avgFleet' => count($kills) ? round($attackerTotal / count($kills), 1) : null,
 		'sample' => array('kills' => count($kills), 'losses' => count($losses)),
 	);
@@ -721,12 +752,14 @@ function tp_intel_org_associates(array $kills, array $exclude, $top = 8) {
 	$targets = array();
 	$attackers = 0;
 	$n = 0;
+	$mixed = 0;	// NPSI-style mixed fleets: their victims still count as targets, their pilots not as company
 	foreach ($kills as $km) {
 		if (!isset($km['attackers'], $km['victim']) || !is_array($km['attackers'])) continue;
 		$n++;
 		$attackers += count($km['attackers']);
 		$seen = array();
-		foreach ($km['attackers'] as $a) {
+		if (tp_intel_mixed_fleet($km)) { $mixed++; }
+		else foreach ($km['attackers'] as $a) {
 			if (empty($a['character_id']) || $isUs($a)) continue;
 			$k = $key($a);
 			if ($k !== null) $seen[$k] = true;
@@ -734,13 +767,14 @@ function tp_intel_org_associates(array $kills, array $exclude, $top = 8) {
 		foreach ($seen as $k => $_) $with[$k] = (isset($with[$k]) ? $with[$k] : 0) + 1;
 		if (!$isUs($km['victim']) && ($k = $key($km['victim'])) !== null) $targets[$k] = (isset($targets[$k]) ? $targets[$k] : 0) + 1;
 	}
-	$list = function(array $counts, $withShare) use ($n, $top) {
+	$counted = $n - $mixed;
+	$list = function(array $counts, $withShare) use ($counted, $top) {
 		arsort($counts);
 		$out = array();
 		foreach (array_slice($counts, 0, $top, true) as $k => $c) {
 			list($kind, $id) = explode(':', $k);
 			$row = array('kind' => $kind, 'id' => (int) $id, 'kills' => $c);
-			if ($withShare) $row['share'] = $n ? round($c / $n, 2) : 0;
+			if ($withShare) $row['share'] = $counted ? round($c / $counted, 2) : 0;
 			$out[] = $row;
 		}
 		return $out;
@@ -750,6 +784,7 @@ function tp_intel_org_associates(array $kills, array $exclude, $top = 8) {
 		'targets' => $list($targets, false),
 		'avgFleet' => $n ? round($attackers / $n, 1) : null,
 		'sample' => $n,
+		'npsiSkipped' => $mixed,
 	);
 }
 
