@@ -96,12 +96,13 @@ What you get:
 - **Pilots** each get their zKillboard record, how old the character is, how
   long they've been in their corp, and tags such as **War target**, **New
   char** or **Cyno**.
-- **Escalates** (red) and **Fair fight** (green) say how hard a pilot's
+- **Escalates** (red), **Outnumbers you** (amber) and **Fair fight** (green) say how hard a pilot's
   group is likely to hit back, from their recent kills (NPSI fleets left
   out). Escalates: capitals often land on their kills, or their usual gang
   is 15+ pilots and at least twice the pilots online on your mask. Fair
   fight: no capitals, and their usual gang is no bigger than your mask's
-  online pilots (give or take a couple). Hover for the numbers. It's a guess
+  online pilots (give or take a couple). Outnumbers you: anything in
+  between. Hover for the numbers. It's a guess
   from killmails, not a promise.
 - **Flies with** lists the corps and alliances each pilot most often kills
   alongside. Kills by NPSI fleets (public roams with pilots from lots of

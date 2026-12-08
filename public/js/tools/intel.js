@@ -212,7 +212,7 @@ window.tpIntel = (function() {
 		/** The numbers behind a tag, for its tooltip. */
 		function tagCount(t, prof) {
 			var f = prof.force;
-			if ((t.key === "escalates" || t.key === "fair-fight") && f && f.kills) {
+			if ((t.key === "escalates" || t.key === "outnumbers" || t.key === "fair-fight") && f && f.kills) {
 				return "usually up to " + f.typical + " pilots on their kills, capitals on " + f.capKills + " of " + f.kills +
 					(f.maskActive !== null && f.maskActive !== undefined ? "; " + f.maskActive + " online on your mask" : "");
 			}
