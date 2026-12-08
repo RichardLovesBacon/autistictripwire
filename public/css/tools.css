@@ -46,7 +46,7 @@ select { background: var(--panel); color: var(--text); border: 1px solid var(--l
 .tp-unmatched { color: var(--warn); white-space: pre-wrap; font: 12px Consolas, monospace; }
 .tp-tags { display: block; white-space: normal; margin-left: 38px; }
 .tp-tag { display: inline-block; padding: 0 5px; margin: 1px 3px 0 0; border-radius: 2px; font-size: 11px; line-height: 16px; border: 1px solid currentColor; white-space: nowrap; }
-.tp-tag-bad { color: var(--bad); } .tp-tag-warn { color: var(--warn); } .tp-tag-info { color: var(--link); }
+.tp-tag-bad { color: var(--bad); } .tp-tag-ok { color: var(--ok); } .tp-tag-warn { color: var(--warn); } .tp-tag-info { color: var(--link); }
 .tp-org { white-space: nowrap; }
 .tp-org img { width: 20px; height: 20px; vertical-align: middle; margin-right: 4px; }
 .tp-org.tp-other a { color: var(--warn); }

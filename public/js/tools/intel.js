@@ -209,13 +209,23 @@ window.tpIntel = (function() {
 
 		// Tags (cyno, bait?, blops...) and the corps/alliances most often on
 		// the same kills, from the pilot's recent killmails.
+		/** The numbers behind a tag, for its tooltip. */
+		function tagCount(t, prof) {
+			var f = prof.force;
+			if ((t.key === "escalates" || t.key === "fair-fight") && f && f.kills) {
+				return "usually up to " + f.typical + " pilots on their kills, capitals on " + f.capKills + " of " + f.kills +
+					(f.maskActive !== null && f.maskActive !== undefined ? "; " + f.maskActive + " online on your mask" : "");
+			}
+			return t.count + " of the last " + (prof.sample.kills + prof.sample.losses) + " mails";
+		}
+
 		function fillProfile(row, prof) {
 			row.profile = prof;
 			var tr = row.tr, p = row.p;
 			var tags = tr.querySelector(".tp-tags");
 			tags.textContent = "";
 			prof.tags.forEach(function(t) {
-				tags.appendChild(el("span", { className: "tp-tag tp-tag-" + t.level, title: t.title + " (" + t.count + " of the last " + (prof.sample.kills + prof.sample.losses) + " mails)", text: t.label }));
+				tags.appendChild(el("span", { className: "tp-tag tp-tag-" + t.level, title: t.title + " (" + tagCount(t, prof) + ")", text: t.label }));
 			});
 			var cell = tr.querySelector(".tp-flywith");
 			cell.textContent = "";
