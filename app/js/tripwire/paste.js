@@ -215,11 +215,16 @@ tripwire.pasteSignatures = function() {
             }
         }
 
+        // A paste of sigs that are all already in the table changes nothing, but still puts the table in order.
+        if (!payload.signatures.add.length && !payload.signatures.update.length) {
+            sortSigTableDefault();
+        }
+
         if (payload.signatures.add.length || payload.signatures.update.length) {
             var success = function(data) {
                 if (data.resultSet && data.resultSet[0].result == true) {
                     $("#undo").removeClass("disabled");
-                    sortSigTableByID();
+                    sortSigTableDefault();
 
                     if (data.results) {
                         if (viewingSystemID in tripwire.signatures.undo) {

@@ -26,7 +26,38 @@ window.tpIntel = (function() {
 		var residentsBox = q("residents");
 		var orgCard = q("orgcard");
 		var orgsBox = q("orgs");
+		var clearBtn = q("clear");
 		var run = 0, rows = [], sortKey = null, sortDir = -1;
+
+		// The × shows while there is anything to clear.
+		var resultBoxes = [table, structs, residentsBox, orgCard, orgsBox].filter(Boolean);
+		function syncClear() {
+			if (!clearBtn) { return; }
+			clearBtn.classList.toggle("hidden", !resultBoxes.some(function(b) { return !b.classList.contains("hidden"); }));
+		}
+		if (clearBtn && window.MutationObserver) {
+			var watch = new MutationObserver(syncClear);
+			resultBoxes.forEach(function(b) { watch.observe(b, { attributes: true, attributeFilter: ["class"] }); });
+		}
+		/** Clear every lookup (pilots, structures, corps, the org card) and stop any still running. Chain map pins stay. */
+		function clearAll() {
+			run++;
+			rows = [];
+			tbody.textContent = "";
+			table.classList.add("hidden");
+			showStructures([]);
+			showOrgs([]);
+			orgCard.textContent = "";
+			orgCard.classList.add("hidden");
+			orgCard.removeAttribute("data-key");
+			residentsBox.textContent = "";
+			residentsBox.classList.add("hidden");
+			status.textContent = "";
+			paste.value = "";
+			go.disabled = false;
+			syncClear();
+			paste.focus();
+		}
 
 		function img(kind, id, size, alt) {
 			return el("img", { src: "https://images.evetech.net/" + kind + "/" + id + "/" + (kind === "types" ? "icon" : (kind === "characters" ? "portrait" : "logo")) + "?size=" + size, alt: alt || "", loading: "lazy", width: 32, height: 32 });
@@ -462,6 +493,7 @@ window.tpIntel = (function() {
 			var t = e.target;
 			var btn = t.closest && t.closest(".tp-orgintel");
 			if (btn) { e.preventDefault(); openOrg(btn.getAttribute("data-kind"), btn.getAttribute("data-id")); return; }
+			if (t.closest && t.closest(".tp-intel-clear")) { e.preventDefault(); clearAll(); return; }
 			if (t.closest && t.closest(".tp-card-close")) { orgCard.classList.add("hidden"); orgCard.removeAttribute("data-key"); return; }
 			var who = t.closest && t.closest(".tp-card-evewho");
 			if (who) {
