@@ -353,11 +353,14 @@ check($f['verdict'] === 'fair-fight' && $f['typical'] === 4 && $f['support'] ===
 $f = tp_intel_force(array(20, 25, 30, 18, 22, 3), 0, 6);
 check($f['verdict'] === 'escalates' && $f['typical'] === 22 && $f['support'] === 5, 'force: 22-pilot gangs vs 6 online escalates', json_encode($f));
 $f = tp_intel_force(array(20, 25, 30, 18, 22, 3), 0, 15);
-check($f['verdict'] === null, 'force: 22 vs 15 online is neither', json_encode($f));
+check($f['verdict'] === 'outnumbers', 'force: 22 vs 15 online outnumbers', json_encode($f));
+$f = tp_intel_force(array(7, 7, 6, 5, 7, 3), 0, 2);
+check($f['verdict'] === 'outnumbers' && $f['typical'] === 7, 'force: 7-pilot gangs vs 2 online outnumbers', json_encode($f));
+check(tp_intel_force(array(7, 7, 6, 5, 7, 3), 0, 5)['verdict'] === 'fair-fight', 'force: 7-pilot gangs vs 5 online is a fair fight');
 $f = tp_intel_force(array(4, 4, 5, 5, 6, 6, 3, 3, 2, 2), 2, 10);
 check($f['verdict'] === 'escalates' && $f['support'] === 2, 'force: capitals on 2 of 10 kills escalates', json_encode($f));
 $f = tp_intel_force(array(4, 4, 5, 5, 6, 6, 3, 3, 2, 2, 2, 2, 2, 2), 1, 10);
-check($f['verdict'] === null, 'force: one capital kill is no fair fight, not escalation either', json_encode($f));
+check($f['verdict'] === 'outnumbers', 'force: one capital kill is no fair fight, not escalation either', json_encode($f));
 check(tp_intel_force(array(3, 3, 3, 3), 0, 5)['verdict'] === null, 'force: under 5 kills says nothing');
 check(tp_intel_force(array(3, 3, 3, 3, 3), 0, null)['verdict'] === null && tp_intel_force(array(16, 16, 16, 16, 16), 0, null)['verdict'] === 'escalates', 'force: mask size unknown: only escalation, from 15 pilots');
 check(tp_intel_force(array(), 0, 3)['typical'] === null, 'force: no kills');
