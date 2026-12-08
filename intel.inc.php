@@ -299,6 +299,7 @@ function tp_intel_tag_meta() {
 		'recon' => array('Recon', 'warn', 'Flies recon ships'),
 		'command' => array('Command', 'info', 'Flies command ships or command destroyers'),
 		'escalates' => array('Escalates', 'bad', 'Their kills often bring capitals or a far bigger gang than the pilots online on your mask: expect overwhelming retaliation. A guess from killmails, NPSI fleets left out.'),
+		'outnumbers' => array('Outnumbers you', 'warn', 'Their kills usually bring a bigger gang than the pilots online on your mask, or a capital now and then, though not overwhelming: expect to be outnumbered. A guess from killmails, NPSI fleets left out.'),
 		'fair-fight' => array('Fair fight', 'ok', 'Their kills are usually by gangs no bigger than the pilots online on your mask, without capitals: a fight your mask could take. A guess from killmails, NPSI fleets left out.'),
 		'marauder' => array('Marauder', 'warn', 'Flies marauders'),
 		'covops' => array('Scout', 'info', 'Flies covert ops frigates'),
@@ -477,6 +478,7 @@ function tp_intel_profile($characterID, array $kills, array $losses, array $zkb,
  * 15% of them, or a usual gang (75th percentile) of 15+ pilots and at least
  * twice the mask's. Fair fight: no capitals and a usual gang no bigger than
  * the mask's online pilots (plus 2, or a quarter, whichever is more).
+ * Outnumbers: anything in between, when the mask's size is known.
  * Returns {typical, kills, capKills, maskActive, verdict, support}.
  */
 function tp_intel_force(array $gangs, $capKills, $maskActive = null) {
@@ -497,6 +499,9 @@ function tp_intel_force(array $gangs, $capKills, $maskActive = null) {
 		$out['support'] = count(array_filter($gangs, function($g) use ($big) { return $g >= $big; }));
 	} else if ($active !== null && $capKills === 0 && $typical <= max($active + 2, (int) ceil($active * 1.25))) {
 		$out['verdict'] = 'fair-fight';
+		$out['support'] = $n;
+	} else if ($active !== null) {
+		$out['verdict'] = 'outnumbers';
 		$out['support'] = $n;
 	}
 	return $out;
