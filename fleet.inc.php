@@ -653,6 +653,76 @@ function tp_fleet_mask_snapshots(PDO $db, $maskID) {
 	return $out;
 }
 
+/**
+ * The jump-mass flags in a tracking row's ship type name ("Megathron|hp50"):
+ * h = Higgs Anchor, p = jumping hot, then the prop mod's mass in tonnes when
+ * its fit was read. Same format as rolling.js parseFlags.
+ */
+function tp_fleet_mass_flags($shipTypeName) {
+	$s = (string) $shipTypeName;
+	$f = strpos($s, '|') !== false ? substr($s, strpos($s, '|') + 1) : '';
+	$m = array();
+	return array('hot' => strpos($f, 'p') !== false, 'higgs' => strpos($f, 'h') !== false,
+		'propMass' => preg_match('/p(\d+)/', $f, $m) ? (int) $m[1] * 1000 : null);
+}
+
+/**
+ * Add each member's shared fitting status to fleet snapshots, from what their
+ * owner's Tripwire reports on this mask, whichever account that is:
+ * $tracking rows (characterID, shipID, shipTypeID, shipTypeName, online) give
+ * the Tracking card's jumping-hot and Higgs flags; $fits rows (characterID,
+ * shipID, status, propName, propMass, higgs, readAt) the fit read from ESI.
+ * Only applied when it is about the ship the member flies now: the tracked
+ * ship type must match the fleet's, and a fit must be for the tracked ship.
+ * member.gear = {hot, higgs, propMass, online, fit: {status, prop: {name, mass}|null, higgs, readAt}|null}
+ */
+function tp_fleet_attach_gear(array $snaps, array $tracking, array $fits) {
+	$t = array(); $f = array();
+	foreach ($tracking as $r) $t[(int) $r['characterID']] = $r;
+	foreach ($fits as $r) $f[(int) $r['characterID']] = $r;
+	foreach ($snaps as &$snap) {
+		if (!isset($snap['members']) || !is_array($snap['members'])) continue;
+		foreach ($snap['members'] as &$m) {
+			$cid = (int) $m['characterID'];
+			if (!isset($t[$cid])) continue;
+			$row = $t[$cid];
+			if (!empty($m['shipTypeID']) && (int) $row['shipTypeID'] !== (int) $m['shipTypeID']) continue;
+			$gear = tp_fleet_mass_flags($row['shipTypeName']);
+			$gear['online'] = !empty($row['online']);
+			$gear['fit'] = null;
+			if (isset($f[$cid]) && $row['shipID'] !== null && (string) $f[$cid]['shipID'] === (string) $row['shipID']) {
+				$fr = $f[$cid];
+				$gear['fit'] = array('status' => (string) $fr['status'],
+					'prop' => $fr['propName'] !== null ? array('name' => (string) $fr['propName'], 'mass' => (int) $fr['propMass']) : null,
+					'higgs' => $fr['higgs'] !== null ? (string) $fr['higgs'] : null,
+					'readAt' => $fr['readAt'] !== null ? (int) $fr['readAt'] : null);
+			}
+			$m['gear'] = $gear;
+		}
+		unset($m);
+	}
+	unset($snap);
+	return $snaps;
+}
+
+/** tp_fleet_attach_gear with this mask's tracking and shared fit rows for the fleets' members. */
+function tp_fleet_with_gear(PDO $db, $maskID, array $snaps) {
+	$ids = array();
+	foreach ($snaps as $s) foreach ((isset($s['members']) ? $s['members'] : array()) as $m) $ids[(int) $m['characterID']] = true;
+	if (!$ids) return $snaps;
+	$in = implode(',', array_map('intval', array_keys($ids)));
+	$stmt = $db->prepare('SELECT characterID, shipID, shipTypeID, shipTypeName, online FROM tracking WHERE maskID = :m AND characterID IN (' . $in . ')');
+	$stmt->execute(array(':m' => $maskID));
+	$tracking = $stmt->fetchAll(PDO::FETCH_ASSOC);
+	$fits = array();
+	try {
+		$stmt = $db->prepare('SELECT characterID, shipID, status, propName, propMass, higgs, readAt FROM character_fits WHERE maskID = :m AND characterID IN (' . $in . ')');
+		$stmt->execute(array(':m' => $maskID));
+		$fits = $stmt->fetchAll(PDO::FETCH_ASSOC);
+	} catch (PDOException $e) { /* table not created yet: flags only */ }
+	return tp_fleet_attach_gear($snaps, $tracking, $fits);
+}
+
 /** A snapshot by fleet ID, if the mask can see it. */
 function tp_fleet_mask_snapshot(PDO $db, $maskID, $fleetID) {
 	foreach (tp_fleet_mask_snapshots($db, $maskID) as $s) if ((string) $s['fleetID'] === (string) $fleetID) return $s;

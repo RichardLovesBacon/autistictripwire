@@ -150,3 +150,23 @@ function tp_fit_character($characterID, $token, $shipItemID) {
 	$fit = tp_fit_classify($fitted, tp_fit_types($fitted));
 	return array('status' => 'ok', 'shipID' => (string) $shipItemID, 'readAt' => $a['readAt'], 'prop' => $fit['prop'], 'higgs' => $fit['higgs']);
 }
+
+/**
+ * Share the user's fit reads with the mask they have open (table
+ * character_fits), so fleet members on other accounts see them. Only
+ * reads that say something about the ship (ok, not_found) are kept.
+ */
+function tp_fit_share(PDO $db, $maskID, array $chars) {
+	if ($maskID === null || $maskID === '') return;
+	$stmt = $db->prepare('INSERT INTO character_fits (maskID, characterID, shipID, status, propName, propMass, higgs, readAt, updatedAt)
+		VALUES (:m, :c, :s, :st, :pn, :pm, :h, :r, :u)
+		ON DUPLICATE KEY UPDATE shipID = :s, status = :st, propName = :pn, propMass = :pm, higgs = :h, readAt = :r, updatedAt = :u');
+	foreach ($chars as $cid => $f) {
+		if (!is_array($f) || !isset($f['status'], $f['shipID']) || !in_array($f['status'], array('ok', 'not_found'), true)) continue;
+		$prop = isset($f['prop']) && is_array($f['prop']) ? $f['prop'] : null;
+		$stmt->execute(array(':m' => $maskID, ':c' => (int) $cid, ':s' => (string) $f['shipID'], ':st' => $f['status'],
+			':pn' => $prop ? mb_substr((string) $prop['name'], 0, 100) : null, ':pm' => $prop ? (int) $prop['mass'] : null,
+			':h' => isset($f['higgs']) && $f['higgs'] !== null ? mb_substr((string) $f['higgs'], 0, 100) : null,
+			':r' => isset($f['readAt']) ? (int) $f['readAt'] : null, ':u' => time()));
+	}
+}

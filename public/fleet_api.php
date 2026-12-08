@@ -36,7 +36,7 @@ try {
 			'now' => time(),
 			'scopesEnabled' => $scopesEnabled,
 			'characters' => $chars,
-			'fleets' => tp_fleet_mask_snapshots($mysql, $maskID),
+			'fleets' => tp_fleet_with_gear($mysql, $maskID, tp_fleet_mask_snapshots($mysql, $maskID)),
 		));
 	}
 
