@@ -148,15 +148,17 @@ EVE only shows a fleet to its **boss**, so the Fleet panel works through
 whoever is bossing. The boss needs Tripwire open with that character added;
 everyone else on the mask then sees the fleet too.
 
-- **Roster:** everyone's ship and system by wing and squad. A ⚑ on the chain
-  map shows where members are.
-- **Composition:** pilots counted by role (DPS, Logi, Tackle, EWAR, Links and
+- **Roster:** every fleet on the mask, everyone's ship and system by wing and
+  squad. A ⚑ on the chain map shows where members are. Your own fleet (the
+  one you're boss of) is listed first and marked **(yours)**; the tools below
+  work only on it, and other fleets are view only.
+- **Composition:** your fleet's pilots counted by role (DPS, Logi, Tackle, EWAR, Links and
   so on). **hulls** shows the count per ship type.
 - **Templates:** shared by the whole mask. **new** starts one, **save as
   template** copies a running fleet, **copy** makes a variant. In the editor,
   drag pilots between slots or type a name into a squad and press Enter. Add
   doctrine ships for the fleet or per squad.
-- **Doctrine check:** pick a template in the fleet's **Doctrine** box, and
+- **Doctrine check:** pick a template in your fleet's **Doctrine** box, and
   the roster flags anyone **off doctrine**, **out of place** or **not in
   template**, and lists template pilots who haven't joined yet.
 - **Build fleet:** form a fleet in game, then press **Build fleet**. Tripwire
@@ -194,8 +196,9 @@ with the ship they were in.
   used, once it's past half or is (or should be) destab or crit. Hover for the
   remaining range.
 - **Mass dialog:** right-click a system, then **Mass**. It shows the jump log,
-  the mass left, and a **Rolling plan**. Pick the **Home side** and who is
-  rolling. The plan lists each wave, who jumps hot or cold, and keeps every
+  the mass left, and a **Rolling plan**. The pilots are the members of the
+  fleet you're boss of, so form a fleet first. Pick the **Home side** and
+  untick anyone who isn't rolling. The plan lists each wave, who jumps hot or cold, and keeps every
   jump but the last of a wave under the smallest mass that could be left, so
   the hole can only close on a pilot's jump home. After a wave that might
   close it, check Show Info, set the hole's stage on the signature, and the
