@@ -314,8 +314,10 @@ function tp_intel_tag_meta() {
  * A kill counts when it has at least $minPilots player attackers from at
  * least $minGroups groups (alliance, or corp without one; each NPC corp pilot
  * is a group of their own) and the largest group is under $maxLead of them.
+ * Seven pilots is enough: small NPSI gangs (one pilot each from half a dozen
+ * groups) are as common as big ones on a corp's kills.
  */
-function tp_intel_mixed_fleet(array $km, $minPilots = 10, $minGroups = 6, $maxLead = 0.4) {
+function tp_intel_mixed_fleet(array $km, $minPilots = 7, $minGroups = 6, $maxLead = 0.4) {
 	$attackers = isset($km['attackers']) && is_array($km['attackers']) ? $km['attackers'] : array();
 	$groups = array();
 	$pilots = 0;
@@ -736,7 +738,7 @@ function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
  * by corp when they have no alliance. Returns array('flyWith' => [{kind, id,
  * kills, share}], 'targets' => [{kind, id, kills}], 'avgFleet', 'sample').
  */
-function tp_intel_org_associates(array $kills, array $exclude, $top = 8) {
+function tp_intel_org_associates(array $kills, array $exclude, $top = 8, $minWith = 2) {
 	$exCorp = array_flip(array_map('intval', isset($exclude['corporation']) ? $exclude['corporation'] : array()));
 	$exAlliance = array_flip(array_map('intval', isset($exclude['alliance']) ? $exclude['alliance'] : array()));
 	$isUs = function($p) use ($exCorp, $exAlliance) {
@@ -779,6 +781,8 @@ function tp_intel_org_associates(array $kills, array $exclude, $top = 8) {
 		}
 		return $out;
 	};
+	// One shared kill is a chance meeting (a third party on the mail), not company.
+	$with = array_filter($with, function($c) use ($minWith) { return $c >= $minWith; });
 	return array(
 		'flyWith' => $list($with, true),
 		'targets' => $list($targets, false),
