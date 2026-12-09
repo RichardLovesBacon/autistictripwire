@@ -15,6 +15,21 @@
 	white-space: nowrap;
 	pointer-events: none;	/* only the segments take clicks */
 }
+/* A kill just landed: a border round the tag blinks for 15 seconds (live-kills.js),
+   red, or green when the mask's own pilots made it. */
+#chainMap .node-status.node-status-flash {
+	outline: 2px solid var(--data-danger);
+	outline-offset: 1px;
+	border-radius: 3px;
+	animation: node-status-flash 0.8s steps(1, end) infinite;
+}
+#chainMap .node-status.node-status-flash-good { outline-color: var(--data-good); }
+@keyframes node-status-flash {
+	50% { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+	#chainMap .node-status.node-status-flash { animation: none; }
+}
 #chainMap .node-status-seg {
 	pointer-events: auto;
 	padding: 0 2px;

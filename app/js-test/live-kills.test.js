@@ -12,6 +12,21 @@ const nameOf = id => names[id] || String(id);
 const hullOf = t => (t === 670 ? 'Capsule' : 'Rifter');
 
 describe('Live kills on the chain map', () => {
+	it('flashes a system for 15 seconds after a new kill, green when ours, and drops it after', () => {
+		const until = {};
+		lk.flashes([kill(1, 30000142, 0), kill(2, 30000142, 0, { pod: true }), kill(3, 31000005, 0, { ours: true })], until, 1000);
+		assert.deepStrictEqual(until, { 30000142: { until: 1000 + lk.FLASH_MS, ours: false }, 31000005: { until: 1000 + lk.FLASH_MS, ours: true } });
+		lk.flashes([kill(4, 31000005, 0, { ours: true })], until, 9000);
+		assert.deepStrictEqual(until[31000005], { until: 9000 + lk.FLASH_MS, ours: true }, 'another kill of ours restarts it, still green');
+		lk.flashes([kill(5, 31000005, 0)], until, 9500);
+		assert.strictEqual(until[31000005].ours, false, 'a hostile kill turns it red');
+		lk.flashes([], until, 1000 + lk.FLASH_MS);
+		assert.deepStrictEqual(Object.keys(until), ['31000005'], 'the finished one is dropped');
+		lk.flashes([kill(6, 30000142, 0, { ours: true })], until, 30000);
+		assert.strictEqual(until[30000142].ours, true, 'a fresh flash after the last one ended starts green');
+		assert.strictEqual(lk.FLASH_MS, 15000);
+	});
+
 	it('groups player kills by system and rates how fresh they are', () => {
 		const s = lk.bySystem([
 			kill(1, 31000005, 4), kill(2, 31000005, 6, { pod: true, shipTypeID: 670, onGate: true }),
