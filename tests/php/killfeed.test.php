@@ -152,5 +152,25 @@ $broken = new PDO('sqlite::memory:');
 $broken->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 check(tp_killfeed_state($broken, $now)['live'] === false, 'state: missing table is not live');
 
+// ---- Kills by the mask's own pilots ----
+$members = array('character' => array(9001), 'corporation' => array(98000002), 'alliance' => array(99000007));
+check(tp_killfeed_ours(array(array('character_id' => 5, 'corporation_id' => 98000002)), $members), 'ours: a corp member on the mail');
+check(tp_killfeed_ours(array(array('character_id' => 5, 'corporation_id' => 98111111, 'alliance_id' => 99000007)), $members), 'ours: an alliance member');
+check(tp_killfeed_ours(array(array('character_id' => 6, 'corporation_id' => 98222222), array('character_id' => 9001, 'corporation_id' => 98333333)), $members), 'ours: a tracked alt in another corp');
+check(!tp_killfeed_ours(array(array('character_id' => 6, 'corporation_id' => 98222222), array('ship_type_id' => 1)), $members), 'ours: nobody of ours, NPC attacker');
+check(!tp_killfeed_ours(array(), $members) && !tp_killfeed_ours(array(array('corporation_id' => 98000002)), array()), 'ours: no attackers / no members');
+$pubRow = array('killID' => 1, 'systemID' => 31000005, 'killTime' => 1, 'shipTypeID' => 587, 'value' => 1, 'npc' => 0, 'pod' => 0, 'onGate' => 0, 'attackers' => 1, 'data' => array('attackers' => array(array('corporation_id' => 98000002))));
+check(tp_killfeed_public($pubRow, $members)['ours'] === true && tp_killfeed_public($pubRow)['ours'] === false, 'public: ours flag only with members');
+// Members of a mask: the owner from the mask ID, plus tracked characters.
+$mdb = new PDO('sqlite::memory:');
+$mdb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$mdb->exec('CREATE TABLE masks (maskID TEXT, ownerID INT, ownerType INT); CREATE TABLE `groups` (maskID TEXT, eveID INT, eveType INT); CREATE TABLE tracking (maskID TEXT, characterID INT)');
+$mdb->exec("INSERT INTO masks VALUES ('77.0', 98000002, 2); INSERT INTO `groups` VALUES ('77.0', 99000007, 3), ('77.0', 9002, 1373); INSERT INTO tracking VALUES ('77.0', 9001), ('98000002.2', 9003)");
+$mm = tp_killfeed_mask_members($mdb, '77.0');
+check($mm === array('character' => array(9002, 9001), 'corporation' => array(98000002), 'alliance' => array(99000007)), 'members: custom mask owner, invitees, tracked', json_encode($mm));
+$mm = tp_killfeed_mask_members($mdb, '98000002.2');
+check($mm === array('character' => array(9003), 'corporation' => array(98000002), 'alliance' => array()), 'members: corp mask', json_encode($mm));
+check(tp_killfeed_mask_members($mdb, '0.0') === array('character' => array(), 'corporation' => array(), 'alliance' => array()), 'members: public mask has none');
+
 echo PHP_EOL . ($failures ? $failures . ' failed' : 'all passed') . PHP_EOL;
 exit($failures ? 1 : 0);

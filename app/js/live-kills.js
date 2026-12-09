@@ -10,7 +10,8 @@
 // background and the browser allows it).
 //
 // A system where a new kill (ship, pod or structure) has just landed gets a
-// flashing red border round its status tag for FLASH_MS.
+// flashing border round its status tag for FLASH_MS: green when the mask's
+// own pilots made every new kill there ("ours" from the server), red otherwise.
 //
 // Nothing is drawn when the server's reader isn't running ("live": false),
 // so an empty chain never reads as a quiet one when it's really a dead feed.
@@ -21,7 +22,7 @@ tripwire.liveKills = (function() {
 	var HOT = 10 * 60, WARM = 30 * 60, ALERT_AGE = 15 * 60, FLASH_MS = 15 * 1000;
 	var ZKILL = "https://zkillboard.com";
 	var kills = [], live = false, offset = 0, seen = null, timer = null, busy = false;
-	var flashUntil = {}, flashTimer = null;	// systemID -> ms when its flash stops
+	var flashUntil = {}, flashTimer = null;	// systemID -> {until: ms when its flash stops, ours}
 
 	// --- Pure helpers (unit tested) ---
 
@@ -56,10 +57,17 @@ tripwire.liveKills = (function() {
 			.sort(function(a, b) { return a.time - b.time; });
 	}
 
-	/** Start (or restart) a FLASH_MS flash for each system with a new kill; drop finished ones. Returns flashUntil. */
+	/**
+	 * Start (or restart) a FLASH_MS flash for each system with a new kill and
+	 * drop finished ones. A flash stays green only while every kill behind it
+	 * is ours; one hostile kill turns it red. Returns until.
+	 */
 	function flashes(newKills, until, nowMs) {
-		Object.keys(until).forEach(function(id) { if (until[id] <= nowMs) { delete until[id]; } });
-		(newKills || []).forEach(function(k) { until[k.systemID] = nowMs + FLASH_MS; });
+		Object.keys(until).forEach(function(id) { if (until[id].until <= nowMs) { delete until[id]; } });
+		(newKills || []).forEach(function(k) {
+			var prev = until[k.systemID];
+			until[k.systemID] = { until: nowMs + FLASH_MS, ours: !!k.ours && (!prev || prev.ours) };
+		});
 		return until;
 	}
 
@@ -136,7 +144,7 @@ tripwire.liveKills = (function() {
 			var sum = all[id];
 			return {
 				nodeid: id, level: LEVEL[sum.level] || "muted", label: "\u2620" + sum.count,
-				flash: (flashUntil[id] || 0) > Date.now(),
+				flash: flashUntil[id] && flashUntil[id].until > Date.now() ? (flashUntil[id].ours ? "good" : "danger") : null,
 				tooltip: tooltip(sum, now, nameOf, hullOf),
 				click: function() { window.open(ZKILL + "/system/" + id + "/", "_blank", "noopener"); }
 			};
