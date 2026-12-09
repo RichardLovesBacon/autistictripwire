@@ -75,6 +75,12 @@ $system = $_REQUEST['system'] ?? '';
 									<table id="track">
 										<tr><th colspan="2">Tracking</th></tr>
 										<tr>
+											<td class="tracking-bulk">
+												<label data-tooltip="Tracked follows each character's online status: logging in tracks it, logging off untracks it"><input type="checkbox" id="track-online" /> Track all online characters</label>
+												<a href="#" id="untrack-all" data-tooltip="Turn Tracked off on every character">Unselect all</a>
+											</td>
+										</tr>
+										<tr>
 											<td id="tracking">
 												<table id="tracking-clone" class="hidden">
 													<tr>
