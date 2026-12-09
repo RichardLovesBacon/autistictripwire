@@ -12,6 +12,17 @@ const nameOf = id => names[id] || String(id);
 const hullOf = t => (t === 670 ? 'Capsule' : 'Rifter');
 
 describe('Live kills on the chain map', () => {
+	it('flashes a system for 15 seconds after a new kill, and drops it after', () => {
+		const until = {};
+		lk.flashes([kill(1, 30000142, 0), kill(2, 30000142, 0, { pod: true }), kill(3, 31000005, 0)], until, 1000);
+		assert.deepStrictEqual(until, { 30000142: 1000 + lk.FLASH_MS, 31000005: 1000 + lk.FLASH_MS });
+		lk.flashes([kill(4, 31000005, 0)], until, 9000);
+		assert.strictEqual(until[31000005], 9000 + lk.FLASH_MS, 'a new kill restarts the flash');
+		lk.flashes([], until, 1000 + lk.FLASH_MS);
+		assert.deepStrictEqual(Object.keys(until), ['31000005'], 'the finished one is dropped');
+		assert.strictEqual(lk.FLASH_MS, 15000);
+	});
+
 	it('groups player kills by system and rates how fresh they are', () => {
 		const s = lk.bySystem([
 			kill(1, 31000005, 4), kill(2, 31000005, 6, { pod: true, shipTypeID: 670, onGate: true }),

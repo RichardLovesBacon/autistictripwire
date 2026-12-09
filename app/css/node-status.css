@@ -15,6 +15,19 @@
 	white-space: nowrap;
 	pointer-events: none;	/* only the segments take clicks */
 }
+/* A kill just landed: a red border round the tag blinks for 15 seconds (live-kills.js). */
+#chainMap .node-status.node-status-flash {
+	outline: 2px solid var(--data-danger);
+	outline-offset: 1px;
+	border-radius: 3px;
+	animation: node-status-flash 0.8s steps(1, end) infinite;
+}
+@keyframes node-status-flash {
+	50% { outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+	#chainMap .node-status.node-status-flash { animation: none; }
+}
 #chainMap .node-status-seg {
 	pointer-events: auto;
 	padding: 0 2px;
