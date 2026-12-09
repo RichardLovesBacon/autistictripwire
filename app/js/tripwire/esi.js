@@ -225,6 +225,7 @@ tripwire.esi = function() {
 					if(data.online !== character.online) {
 						character.online = data.online;
 						updateTracking(character);
+						if (typeof tracking !== "undefined") { tracking.followOnline(character); }
 					}
 					
                     if (data.online) {

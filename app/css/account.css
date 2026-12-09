@@ -139,6 +139,9 @@
 	color:  var(--data-good);
 }
 /* Per-character jump mass modifiers on the tracking card */
+#track .tracking-bulk { font-size: .9em; padding: 2px 0 4px; white-space: nowrap; }
+#track .tracking-bulk label { cursor: pointer; margin-right: 8px; }
+#track .tracking-bulk input { vertical-align: middle; margin: 0 2px 0 0; }
 #tracking .ship-row { white-space: nowrap; }
 #tracking .ship-row .mass-mods { float: right; margin-left: 4px; }
 #tracking .ship-row .mass-mods i { opacity: .35; margin-left: 2px; }
