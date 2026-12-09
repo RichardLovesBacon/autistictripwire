@@ -33,6 +33,8 @@ characters** and Tracked follows each character's online status instead:
 logging in tracks it, logging off untracks it (a click on the icon still
 works until that character's next log-in or log-off).
 
+![The Tracking dropdown: Track all online characters and Unselect all above the character cards](docs/screenshots/guide/tracking.png)
+
 **When your host turns on a new feature,** they will ask you to add your
 characters again. Press **Add character** and log in with the same character:
 that replaces its old login with one that carries the new permissions. You
