@@ -455,7 +455,8 @@ is replaced once by the new default.
 ## Live kill feed
 
 The `killfeed` container reads zKillboard's live kill stream into the
-database for the chain map's ☠ kill counts and alerts and the Route panel's camp
+database for the chain map's ☠ kill counts, alerts and new-kill flash (green
+for the mask's own kills, red for others) and the Route panel's camp
 check (details in the [README](README.md#live-kill-feed)). It starts with the
 stack; there is nothing to configure. It keeps 24 hours of kills; set
 `KILLFEED_KEEP_HOURS` in `.env` to change that. Check it with
