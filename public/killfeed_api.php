@@ -1,7 +1,9 @@
 <?php
 // JSON backend for the live kill feed (killfeed.inc.php; filled by killfeed.worker.php).
 //   GET ?action=recent&systems=31000005,30000142&window=3600
-//       -> {live, polledAt, now, kills: [{id, systemID, time, shipTypeID, value, npc, pod, onGate, attackers, solo, victim}]}
+//       -> {live, polledAt, now, kills: [{id, systemID, time, shipTypeID, value, npc, pod, onGate, attackers, solo, ours, victim}]}
+//          ours: an attacker is a member of the session's mask (its corp/alliance/owner,
+//          anyone invited to it, or a character tracked on it).
 //          newest first, at most 300, for at most 400 systems and a window of at most 24 hours.
 //   GET ?action=status -> {live, polledAt, lastKillAt, sequence}
 // "live" is false when the worker hasn't polled in the last two minutes:
@@ -34,7 +36,8 @@ if ($action === 'recent') {
 	$kills = array();
 	if ($state['live'] || $state['polledAt'] > 0) {
 		try {
-			foreach (tp_killfeed_recent($mysql, $systems, $now - $window, 300) as $r) $kills[] = tp_killfeed_public($r);
+			$members = isset($_SESSION['mask']) ? tp_killfeed_mask_members($mysql, $_SESSION['mask']) : null;
+			foreach (tp_killfeed_recent($mysql, $systems, $now - $window, 300) as $r) $kills[] = tp_killfeed_public($r, $members);
 		} catch (PDOException $e) {
 			tp_json_out(array('error' => 'Live kills table missing: reload Tripwire once so it can update its database'), 503);
 		}
