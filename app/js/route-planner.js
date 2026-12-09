@@ -324,20 +324,79 @@ var routePlanner = (function() {
 	}
 
 	/** Systems to set as waypoints, in order: every k-space system after the start. The final one may be a station. */
+	/**
+	 * From `from`, gate jumps to every system within `limit` jumps, and
+	 * whether the shortest way there is the only one: {dist: {id: n}, only: {id: bool}}.
+	 */
+	function gateReach(gates, from, limit) {
+		var dist = {}, ways = {}, queue = [from];
+		dist[from] = 0; ways[from] = 1;
+		for (var q = 0; q < queue.length; q++) {
+			var u = queue[q];
+			if (dist[u] >= limit) { continue; }
+			(gates[u] || []).forEach(function(v) {
+				if (dist[v] === undefined) { dist[v] = dist[u] + 1; ways[v] = ways[u]; queue.push(v); }
+				else if (dist[v] === dist[u] + 1) { ways[v] = Math.min(2, ways[v] + ways[u]); }
+			});
+		}
+		var only = {};
+		Object.keys(ways).forEach(function(id) { only[id] = ways[id] === 1; });
+		return { dist: dist, only: only };
+	}
+
+	function isHighsec(id) {
+		var sec = systemData(id).security;
+		return sec !== undefined && !isWormholeSpace(id) && +sec >= 0.45;
+	}
+
+	/**
+	 * The waypoints that make EVE's autopilot fly this route, and no more.
+	 * A stretch needs none when it is the only shortest gate path and stays
+	 * in highsec: the autopilot takes it on "shorter" and "safer" alike. So
+	 * waypoints go on each stop (its station when known), where a wormhole is
+	 * taken, on lowsec/nullsec systems (which "safer" would go round), and
+	 * wherever the autopilot could pick another way. Wormhole space is left
+	 * out: the autopilot can't fly holes.
+	 */
 	function waypoints(route) {
-		var out = [];
+		var nodes = [], hole = [], stopAt = {};
 		(route.legs || []).forEach(function(leg, li) {
 			leg.path.forEach(function(id, i) {
-				if (li === 0 && i === 0) { return; }
-				if (isWormholeSpace(id)) { return; }
-				if (out.length && out[out.length - 1] === id) { return; }
-				out.push(id);
+				if (i === 0 && li > 0) { return; }
+				if (nodes.length) { hole.push(!!(leg.edges && leg.edges[i - 1])); }
+				nodes.push(+id);
 			});
+			var end = leg.path[leg.path.length - 1];
+			stopAt[nodes.length - 1] = (leg.stop && leg.stop.stations && leg.stop.stations[end]) || end;
 		});
-		var lastLeg = route.legs && route.legs[route.legs.length - 1];
-		var end = lastLeg && lastLeg.path[lastLeg.path.length - 1];
-		if (lastLeg && lastLeg.stop && lastLeg.stop.stations && lastLeg.stop.stations[end] && out[out.length - 1] === end) {
-			out[out.length - 1] = lastLeg.stop.stations[end];
+		var gates = typeof appData !== "undefined" && appData.map ? gateGraph(appData.map.shortest) : null;
+		var out = [];
+		function add(id) { if (out[out.length - 1] !== id) { out.push(id); } }
+		var anchor = 0, reach = null;
+		function pin(k) { if (!isWormholeSpace(nodes[k])) { add(stopAt[k] !== undefined ? stopAt[k] : nodes[k]); } anchor = k; reach = null; }
+		if (stopAt[0] !== undefined && stopAt[0] !== nodes[0]) { add(stopAt[0]); }	// a station in the system you're in
+		for (var j = 1; j < nodes.length; j++) {
+			var id = nodes[j];
+			if (hole[j - 1] || isWormholeSpace(id) || isWormholeSpace(nodes[j - 1])) {
+				// Fly to where the hole is, take it by hand, carry on from the far side.
+				if (hole[j - 1] && anchor !== j - 1) { pin(j - 1); }
+				anchor = j; reach = null;
+			} else {
+				var free = !!gates && isHighsec(id);
+				if (free) {
+					reach = reach || gateReach(gates, nodes[anchor], nodes.length);
+					free = reach.dist[id] === j - anchor && reach.only[id];
+				}
+				if (!free) {
+					if (anchor !== j - 1) {
+						pin(j - 1);
+						reach = gates ? gateReach(gates, nodes[anchor], nodes.length) : null;
+						free = !!gates && isHighsec(id) && reach.dist[id] === 1 && reach.only[id];
+					}
+					if (!free) { pin(j); continue; }
+				}
+			}
+			if (stopAt[j] !== undefined) { pin(j); }
 		}
 		return out;
 	}
@@ -741,6 +800,13 @@ var routePlanner = (function() {
 		});
 	}
 
+	/** guidance_profiles' {system - 30000000: stationID} as {systemID: stationID}. */
+	function lootStations(map) {
+		var out = {};
+		Object.keys(map || {}).forEach(function(k) { out[+k + 30000000] = map[k]; });
+		return out;
+	}
+
 	function sell() {
 		var $paste = $("#routeWidget .route-cargo-paste");
 		var text = $paste.val();
@@ -759,11 +825,11 @@ var routePlanner = (function() {
 			if (mine !== state.request) { return; }
 			var cargo = res[0], stops = [], notes = [];
 			if (cargo.blue && cargo.blue.value > 0) {
-				stops.push({ label: "Blue loot buyer", kind: "blue", targets: guidance_profiles.blueLootSystems.map(function(x) { return x + 30000000; }) });
+				stops.push({ label: "Blue loot buyer", kind: "blue", targets: guidance_profiles.blueLootSystems.map(function(x) { return x + 30000000; }), stations: lootStations(guidance_profiles.blueLootStations) });
 				notes.push("Blue loot " + isk(cargo.blue.value) + " to the nearest Sleeper buyer");
 			}
 			if (cargo.red && cargo.red.value > 0) {
-				stops.push({ label: "Red loot buyer", kind: "red", targets: guidance_profiles.redLootSystems.map(function(x) { return x + 30000000; }) });
+				stops.push({ label: "Red loot buyer", kind: "red", targets: guidance_profiles.redLootSystems.map(function(x) { return x + 30000000; }), stations: lootStations(guidance_profiles.redLootStations) });
 				notes.push("Red loot " + isk(cargo.red.value) + " to the nearest Rampancy Data Dump buyer");
 			}
 			var hubLine = null, problem = null;
