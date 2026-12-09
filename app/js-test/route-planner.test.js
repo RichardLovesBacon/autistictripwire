@@ -164,6 +164,53 @@ describe('Route planner', () => {
 		assert.deepStrictEqual(rp.waypoints(route), [id('Perimeter'), 60003760]);
 	});
 
+	// Every gap between waypoints must be the one shortest gate path, all highsec,
+	// or EVE's autopilot could fly another way.
+	const uniquePath = (from, to) => {
+		const g = gates(), dist = { [from]: 0 }, ways = { [from]: 1 }, prev = { [from]: null }, q = [from];
+		for (let i = 0; i < q.length; i++) for (const v of g[q[i]] || []) {
+			if (dist[v] === undefined) { dist[v] = dist[q[i]] + 1; ways[v] = ways[q[i]]; prev[v] = q[i]; q.push(v); }
+			else if (dist[v] === dist[q[i]] + 1) { ways[v] += ways[q[i]]; }
+		}
+		if (ways[to] !== 1) { return null; }
+		const path = []; for (let u = to; u !== null; u = prev[u]) { path.unshift(u); }
+		return path;
+	};
+	const sec = (s) => +appData.systems[s].security;
+
+	it('sets only the waypoints the autopilot needs on a highsec route', () => {
+		const r = rp.cheapest(rp.buildGraph(gates(), []), id('Jita'), [id('Dodixie')], base());
+		const route = { legs: [Object.assign({ stop: { label: 'Dodixie' } }, r)] };
+		const wps = rp.waypoints(route);
+		assert.ok(wps.length < r.path.length - 1, wps.length + ' waypoints for ' + (r.path.length - 1) + ' jumps');
+		assert.strictEqual(wps[wps.length - 1], id('Dodixie'));
+		let at = 0;
+		wps.forEach((w) => {
+			const k = r.path.indexOf(w, at + 1);
+			assert.ok(k > at, 'waypoint on the route');
+			const seg = r.path.slice(at, k + 1);
+			const free = seg.slice(1).every((s) => sec(s) >= 0.45);
+			if (k - at > 1) { assert.ok(free, 'a skipped stretch stays in highsec'); assert.deepStrictEqual(uniquePath(seg[0], w), seg); }
+			at = k;
+		});
+	});
+
+	it('makes every lowsec system on the route a waypoint', () => {
+		const r = rp.cheapest(rp.buildGraph(gates(), []), id('Jita'), [id('Tama')], base({ safety: 'fastest' }));
+		const wps = rp.waypoints({ legs: [Object.assign({ stop: { label: 'Tama' } }, r)] });
+		r.path.slice(1).filter((s) => sec(s) < 0.45).forEach((s) => assert.ok(wps.includes(s), appData.systems[s].name + ' is a waypoint'));
+	});
+
+	it('uses the stop station partway along the route, and the hole entrance', () => {
+		const route = { legs: [
+			{ stop: { label: 'Red loot', stations: { [id('Perimeter')]: 60009999 } }, path: [id('Jita'), id('Perimeter')], edges: [null] },
+			{ stop: { label: 'Out' }, path: [id('Perimeter'), J, id('Amarr')], edges: [{ sig: 'ABC' }, { sig: 'DEF' }] },
+		] };
+		assert.deepStrictEqual(rp.waypoints(route), [60009999, id('Amarr')]);
+		const same = { legs: [{ stop: { label: 'Hub', stations: { 30000142: 60003760 } }, path: [id('Jita')], edges: [] }] };
+		assert.deepStrictEqual(rp.waypoints(same), [60003760]);
+	});
+
 	it('reads mask wormholes and EVE-Scout links as two-way edges', () => {
 		const sigs = { 1: { systemID: '30000142', signatureID: 'abc', name: 'home' }, 2: { systemID: String(J), signatureID: 'xyz' } };
 		const e = rp.maskEdges({ 9: { id: 9, initialID: 1, secondaryID: 2, type: 'B274', life: 'stable', mass: 'destab' } }, sigs);
