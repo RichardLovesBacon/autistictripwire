@@ -170,7 +170,11 @@ Turnur connections, steering round camps, smartbombers and gank spots.
   Ahbazon, Ohide, Odin, Esescama) gets a link to the UedamaScout Twitch
   stream, so you can look before you jump.
 - **Set waypoints** sends a Plan or Sell route to the ticked characters'
-  autopilot. Wormhole hops are listed as "Take ABC-123 in X to Y".
+  autopilot. It sets only the waypoints the autopilot needs to fly the
+  planned route: each stop (Sell goes to the buyer's station), where you
+  take a wormhole, every lowsec/nullsec system, and wherever the autopilot
+  could pick another way. A long highsec trip is a handful of waypoints, not
+  one per jump. Wormhole hops are listed as "Take ABC-123 in X to Y".
 
 ## Fleet
 
