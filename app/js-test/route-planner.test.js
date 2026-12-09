@@ -211,6 +211,15 @@ describe('Route planner', () => {
 		assert.deepStrictEqual(rp.waypoints(same), [60003760]);
 	});
 
+	it('quick picks: online, all, none', () => {
+		const saved = tripwire.esi;
+		tripwire.esi = { characters: { 1: { online: true }, 2: { online: false }, 3: {} } };
+		assert.deepStrictEqual([1, 2, 3].map((c) => rp.pickRule('online', c)), [true, false, false]);
+		assert.deepStrictEqual([1, 2, 3].map((c) => rp.pickRule('all', c)), [true, true, true]);
+		assert.deepStrictEqual([1, 2, 3].map((c) => rp.pickRule('none', c)), [false, false, false]);
+		tripwire.esi = saved;
+	});
+
 	it('reads mask wormholes and EVE-Scout links as two-way edges', () => {
 		const sigs = { 1: { systemID: '30000142', signatureID: 'abc', name: 'home' }, 2: { systemID: String(J), signatureID: 'xyz' } };
 		const e = rp.maskEdges({ 9: { id: 9, initialID: 1, secondaryID: 2, type: 'B274', life: 'stable', mass: 'destab' } }, sigs);
