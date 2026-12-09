@@ -204,8 +204,52 @@ function tp_killfeed_recent(PDO $mysql, array $systemIDs, $since, $limit = 500) 
 	return $out;
 }
 
-/** What the browser needs to draw and announce one kill. */
-function tp_killfeed_public(array $r) {
+/**
+ * Who counts as "us" on a mask: {character: [ids], corporation: [ids], alliance: [ids]}.
+ * The mask's own owner (character .1, corp .2, alliance .3, or a custom
+ * mask's owner), everyone invited to a custom mask, and every character
+ * tracked on the mask (alts in other corps).
+ */
+function tp_killfeed_mask_members(PDO $mysql, $maskID) {
+	$out = array('character' => array(), 'corporation' => array(), 'alliance' => array());
+	$types = array(1373 => 'character', 2 => 'corporation', 3 => 'alliance');
+	$parts = explode('.', (string) $maskID);
+	$id = (int) $parts[0];
+	$suffix = isset($parts[1]) ? (int) $parts[1] : 0;
+	$byType = array(1 => 'character', 2 => 'corporation', 3 => 'alliance');
+	if ($id > 0 && isset($byType[$suffix])) $out[$byType[$suffix]][] = $id;
+	try {
+		$stmt = $mysql->prepare('SELECT ownerID, ownerType FROM masks WHERE maskID = :m');
+		$stmt->execute(array(':m' => $maskID));
+		foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) if (isset($types[(int) $r['ownerType']])) $out[$types[(int) $r['ownerType']]][] = (int) $r['ownerID'];
+		$stmt = $mysql->prepare('SELECT eveID, eveType FROM `groups` WHERE maskID = :m');
+		$stmt->execute(array(':m' => $maskID));
+		foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) if (isset($types[(int) $r['eveType']])) $out[$types[(int) $r['eveType']]][] = (int) $r['eveID'];
+		$stmt = $mysql->prepare('SELECT characterID FROM tracking WHERE maskID = :m');
+		$stmt->execute(array(':m' => $maskID));
+		foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $c) $out['character'][] = (int) $c;
+	} catch (PDOException $e) {
+		// Missing tables on an old install: the mask's own owner is still known.
+	}
+	foreach ($out as $k => $ids) $out[$k] = array_values(array_unique(array_filter($ids)));
+	return $out;
+}
+
+/** Whether any attacker on a stored kill is one of the mask's members (tp_killfeed_mask_members). */
+function tp_killfeed_ours(array $attackers, array $members) {
+	$sets = array();
+	foreach (array('character', 'corporation', 'alliance') as $k) $sets[$k] = array_flip(isset($members[$k]) ? $members[$k] : array());
+	foreach ($attackers as $a) {
+		if (!is_array($a)) continue;
+		if (!empty($a['character_id']) && isset($sets['character'][(int) $a['character_id']])) return true;
+		if (!empty($a['corporation_id']) && isset($sets['corporation'][(int) $a['corporation_id']])) return true;
+		if (!empty($a['alliance_id']) && isset($sets['alliance'][(int) $a['alliance_id']])) return true;
+	}
+	return false;
+}
+
+/** What the browser needs to draw and announce one kill. $members: the mask's (for "ours"), or null. */
+function tp_killfeed_public(array $r, $members = null) {
 	$d = is_array($r['data']) ? $r['data'] : array();
 	$v = isset($d['victim']) ? $d['victim'] : array();
 	return array(
@@ -219,6 +263,7 @@ function tp_killfeed_public(array $r) {
 		'onGate' => (bool) $r['onGate'],
 		'attackers' => (int) $r['attackers'],
 		'solo' => !empty($d['zkb']['solo']),
+		'ours' => $members !== null && tp_killfeed_ours(isset($d['attackers']) && is_array($d['attackers']) ? $d['attackers'] : array(), $members),
 		'victim' => array(
 			'characterID' => isset($v['character_id']) ? $v['character_id'] : null,
 			'corporationID' => isset($v['corporation_id']) ? $v['corporation_id'] : null,

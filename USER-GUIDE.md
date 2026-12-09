@@ -73,8 +73,8 @@ details.
 
 - **☠ kills:** player kills in that system in the last hour (red under 10
   minutes old). Click for the system on zKillboard. When a new kill (ship,
-  pod or structure) lands, that system's tag flashes a red border for 15
-  seconds. A kill anywhere on the chain also pops a red alert. Turn these off under Settings → Chain Map
+  pod or structure) lands, that system's tag flashes a border for 15
+  seconds: green when your mask's own pilots made the kill, red otherwise. A kill anywhere on the chain also pops a red alert. Turn these off under Settings → Chain Map
   Settings.
 - **◉ intel:** pilot counts pasted by a scout, red, amber or green (see
   Intel). Click to open them in Intel again.
