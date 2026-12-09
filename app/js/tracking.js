@@ -84,6 +84,43 @@ const tracking = {
 		return tracking.characterOptions(characterID).group !== false;
 	},
 
+	/** Put a character in or out of the tracked group: options, its card, and the server. */
+	setGrouped: function(characterID, on) {
+		const o = tracking.characterOptions(characterID);
+		if (o.group === !!on) { return false; }
+		o.group = !!on;
+		options.tracking.characterOptions[characterID] = o;
+		const $card = $("#tracking .tracking-clone[data-characterid='"+ characterID +"']");
+		$card.find('.group').toggleClass('active', o.group);
+		$card.toggleClass('grouped', o.group);
+		if (tripwire.esi.characters[characterID]) { tripwire.esi.updateTracking(tripwire.esi.characters[characterID]); }
+		return true;
+	},
+
+	/** Untrack every linked character. */
+	untrackAll: function() {
+		let changed = false;
+		for (const characterID in tripwire.esi.characters) { changed = tracking.setGrouped(characterID, false) || changed; }
+		if (changed) { options.save(); }
+		set_tracking_text();
+	},
+
+	/**
+	 * "Track all online characters": tracked follows online. Called when the
+	 * box is ticked (every character whose status is known) and when a
+	 * character logs in or out; a manual toggle holds until the next change.
+	 */
+	followOnline: function(character) {
+		if (!options.tracking.onlineOnly) { return; }
+		const list = character ? [character] : Object.keys(tripwire.esi.characters).map(function(id) { return tripwire.esi.characters[id]; });
+		let changed = false;
+		list.forEach(function(c) {
+			if (c && typeof c.online === 'boolean') { changed = tracking.setGrouped(c.characterID, c.online) || changed; }
+		});
+		if (changed) { options.save(); }
+		set_tracking_text();
+	},
+
 	/** The linked characters that are in the tracked group */
 	groupCharacters: function() {
 		const result = [];
@@ -205,7 +242,19 @@ $("#login").on("click", "#removeESI", function() {
 
 
 /** Set UI text based on the current tracked character */
+$("#track").on("click", "#untrack-all", function(e) {
+	e.preventDefault();
+	tracking.untrackAll();
+});
+
+$("#track").on("change", "#track-online", function() {
+	options.tracking.onlineOnly = this.checked;
+	options.save();
+	tracking.followOnline();
+});
+
 function set_tracking_text() {
+	$("#track-online").prop("checked", !!options.tracking.onlineOnly);
 	var character = tripwire.esi.characters[options.tracking.active];
 	var characterID = character ? character.characterID : options.character.id;
 	document.getElementById('user-avatar').src = 'https://images.evetech.net/characters/' + characterID + '/portrait?size=128';
