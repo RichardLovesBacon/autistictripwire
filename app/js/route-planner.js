@@ -1026,18 +1026,29 @@ var routePlanner = (function() {
 			.map(function(e) { return { c: e.character, wps: waypoints(e.route) }; })
 			.filter(function(j) { return j.wps.length; });
 	}
+	/** Quick picks for the tick lists: "online" ticks the characters EVE says are logged in, "all" and "none" do what they say. */
+	function pickRule(pick, characterID) {
+		if (pick === "all") { return true; }
+		if (pick === "online") {
+			var c = tripwire.esi && tripwire.esi.characters && tripwire.esi.characters[characterID];
+			return !!(c && c.online === true);
+		}
+		return false;
+	}
+
 	function pushMarkup() {
 		// RTB: the tick boxes are on each pilot's line; nobody is ticked to start with.
 		if (state.route && state.route.fleet) {
 			var n = fleetJobs(state.route, state.rtbPicks).length;
 			return "<div class='route-push-row'><button type='button' class='route-push'" + (n ? "" : " disabled") + ">Set destination (" + n + ")</button> " +
-				"<a href='#' class='route-rtb-all'>all</a> · <a href='#' class='route-rtb-none'>none</a> " +
+				"<a href='#' class='route-rtb-online'>online</a> · <a href='#' class='route-rtb-all'>all</a> · <a href='#' class='route-rtb-none'>none</a> " +
 				"<span class='route-dim'>Tick the pilots to send home; each gets their own route.</span></div>";
 		}
 		var list = recipients();
 		if (!list.length) { return "<div class='route-push-row route-dim'>Link a character in the tracking bar to send routes to the game.</div>"; }
 		var ticked = list.filter(function(r) { return r.ticked; }).length;
 		return "<div class='route-push-row'><button type='button' class='route-push'" + (ticked ? "" : " disabled") + ">Set waypoints (" + ticked + ")</button> " +
+			"<span class='route-picks'><a href='#' class='route-pick' data-pick='online'>online</a> · <a href='#' class='route-pick' data-pick='all'>all</a> · <a href='#' class='route-pick' data-pick='none'>none</a></span> " +
 			list.map(function(r) {
 				var c = r.character;
 				return "<label class='route-recipient" + (r.tracked ? "" : " route-dim") + "'" + (r.tracked ? "" : " title='Not in the tracked group'") + ">" +
@@ -1137,10 +1148,24 @@ var routePlanner = (function() {
 			state.rtbPicks[this.getAttribute("data-characterid")] = this.checked;
 			refreshPushRow();
 		});
-		$w.on("click", ".route-rtb-all, .route-rtb-none", function(e) {
+		$w.on("click", ".route-rtb-online, .route-rtb-all, .route-rtb-none", function(e) {
 			e.preventDefault();
-			var on = $(this).hasClass("route-rtb-all");
-			$w.find(".route-rtb-check").each(function() { this.checked = on; state.rtbPicks[this.getAttribute("data-characterid")] = on; });
+			var pick = $(this).hasClass("route-rtb-online") ? "online" : ($(this).hasClass("route-rtb-all") ? "all" : "none");
+			$w.find(".route-rtb-check").each(function() {
+				var id = this.getAttribute("data-characterid");
+				this.checked = pickRule(pick, id);
+				state.rtbPicks[id] = this.checked;
+			});
+			refreshPushRow();
+		});
+		$w.on("click", ".route-pick", function(e) {
+			e.preventDefault();
+			var pick = this.getAttribute("data-pick");
+			$w.find(".route-recipient-check").each(function() {
+				var id = this.getAttribute("data-characterid");
+				this.checked = pickRule(pick, id);
+				setPick(id, this.checked);
+			});
 			refreshPushRow();
 		});
 		$w.on("click", ".route-sys", function() { var id = this.getAttribute("data-systemid"); if (id && tripwire.systemChange) { tripwire.systemChange(id); } });
@@ -1167,6 +1192,6 @@ var routePlanner = (function() {
 		// exposed for tests
 		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
 		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub, hubProblem: hubProblem, hubProblemText: hubProblemText, reachesKspace: reachesKspace,
-		waypoints: waypoints, recipients: recipients, homeSystems: homeSystems, planFleet: planFleet, fleetJobs: fleetJobs, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand, gateCams: gateCams
+		waypoints: waypoints, recipients: recipients, pickRule: pickRule, homeSystems: homeSystems, planFleet: planFleet, fleetJobs: fleetJobs, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand, gateCams: gateCams
 	};
 })();

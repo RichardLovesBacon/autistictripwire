@@ -162,8 +162,8 @@ Turnur connections, steering round camps, smartbombers and gank spots.
   buyers, and the rest to the hub that pays most.
 - **RTB** (return to base) plans a way home to the open chain tab's system
   for each of your linked pilots, from wherever each one is. Tick the pilots
-  you want to send home (nobody is ticked to start with, **all** / **none**
-  for quick picks) and click **Set destination**: each gets their own route.
+  you want to send home (nobody is ticked to start with; **online**, **all**
+  and **none** are quick picks) and click **Set destination**: each gets their own route.
   A tab with no system set needs one first (edit the tab).
 - Under the route it says why it chose that way and what it avoided.
 - A route through a ganking choke with a live gate camera (Uedama, Sivala,
@@ -175,6 +175,9 @@ Turnur connections, steering round camps, smartbombers and gank spots.
   take a wormhole, every lowsec/nullsec system, and wherever the autopilot
   could pick another way. A long highsec trip is a handful of waypoints, not
   one per jump. Wormhole hops are listed as "Take ABC-123 in X to Y".
+  Next to the button, **online** ticks just the characters that are logged
+  in, **all** ticks everyone and **none** clears the list. RTB's pilot list
+  has the same three.
 
 ## Fleet
 
