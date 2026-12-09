@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Regenerates the loot buyer system lists in app/js/guidance_profiles.js.
+// Regenerates the loot buyer system lists, and the buyer station in each
+// system, in app/js/guidance_profiles.js.
 //
 // CCP seeds standing NPC buy orders (365 day duration, fixed price) for wormhole and
 // Abyssal loot. Player orders can last at most 90 days, so duration >= 365 picks out the
@@ -22,16 +23,19 @@ async function getJson(url) {
 	throw new Error('Failed to fetch ' + url);
 }
 
-async function buyerSystems(regions, typeID) {
-	const systems = new Set();
+async function buyers(regions, typeID) {
+	const stations = {};	// system (ID - 30000000) => station ID; the lowest when a system has several
 	await Promise.all(regions.map(async regionID => {
 		for (let page = 1, pages = 1; page <= pages; page++) {
 			const res = await getJson(`${ESI}/markets/${regionID}/orders/?order_type=buy&type_id=${typeID}&page=${page}`);
 			pages = res.pages;
-			res.json.filter(o => o.duration >= 365).forEach(o => systems.add(o.system_id - 30000000));
+			res.json.filter(o => o.duration >= 365).forEach(o => {
+				const sys = o.system_id - 30000000;
+				if (!stations[sys] || o.location_id < stations[sys]) stations[sys] = o.location_id;
+			});
 		}
 	}));
-	return [...systems].sort((a, b) => a - b);
+	return stations;
 }
 
 (async () => {
@@ -39,9 +43,14 @@ async function buyerSystems(regions, typeID) {
 	const file = path.join(__dirname, '..', 'app', 'js', 'guidance_profiles.js');
 	let src = fs.readFileSync(file, 'utf8');
 	for (const [key, typeID] of Object.entries(LOOT)) {
-		const systems = await buyerSystems(regions, typeID);
+		const stations = await buyers(regions, typeID);
+		const systems = Object.keys(stations).map(Number).sort((a, b) => a - b);
 		if (systems.length < 20) throw new Error(`Only ${systems.length} systems found for ${key}, refusing to write`);
 		src = src.replace(new RegExp(key + ': \\[[^\\]]*\\]'), `${key}: [${systems.join(',')}]`);
+		const stKey = key.replace('Systems', 'Stations');
+		const map = '{' + systems.map(s => s + ':' + stations[s]).join(',') + '}';
+		if (!new RegExp(stKey + ': \\{').test(src)) throw new Error(stKey + ' missing from guidance_profiles.js');
+		src = src.replace(new RegExp(stKey + ': \\{[^}]*\\}'), `${stKey}: ${map}`);
 		console.log(`${key}: ${systems.length} systems`);
 	}
 	fs.writeFileSync(file, src);
