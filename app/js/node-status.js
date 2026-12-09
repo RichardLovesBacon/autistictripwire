@@ -11,7 +11,8 @@
 // An item: { nodeid: systemID } or { sigid: wormhole signature id } to find
 // the node, level ('danger' | 'warn' | 'good' | 'info' | 'muted'), label
 // (short text such as "☠3"), tooltip (HTML), and optional click / context
-// functions.
+// functions. flash: true puts a flashing red border round the whole tag (a
+// kill that just landed).
 tripwire.nodeStatus = (function() {
 	"use strict";
 
@@ -70,7 +71,7 @@ tripwire.nodeStatus = (function() {
 			var t = tag(all[key]);
 			var sel = key.charAt(0) === "s" ? "[data-sigid='" + key.slice(2) + "']" : "[data-nodeid='" + key.slice(2) + "']";
 			$("#chainMap " + sel).each(function() {
-				var $tag = $("<span class='node-status'></span>");
+				var $tag = $("<span class='node-status'></span>").toggleClass("node-status-flash", all[key].some(function(i) { return i.flash; }));
 				t.shown.forEach(function(item, i) {
 					current[key + "|" + i] = item;
 					var $seg = $("<span class='node-status-seg'></span>")
