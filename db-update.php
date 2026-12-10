@@ -215,6 +215,8 @@ $db_update_diffs = [
 			`updatedAt` int NOT NULL DEFAULT 0,
 			PRIMARY KEY (`maskID`, `characterID`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+		// How many Zero-Point Mass Entanglers a fit has: a HIC with them is the rolling planner's threader.
+		['name' => 'character fits entanglers', 'diff' => 'ALTER TABLE `character_fits` ADD COLUMN `entanglers` tinyint NULL AFTER `higgs`'],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time

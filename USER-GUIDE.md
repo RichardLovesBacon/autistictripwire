@@ -245,16 +245,32 @@ with the ship they were in.
   the mass left, and a **Rolling plan**. The pilots are the members of the
   fleet you're boss of, so form a fleet first. Pick the **Home side** and
   untick anyone who isn't rolling. The plan lists each wave, who jumps hot or
-  cold, and keeps every jump but the last of a wave under the smallest mass
-  that could be left, so the hole can only close on a pilot's jump home.
-  After a wave that might close it, check Show Info, set the hole's stage on
-  the signature, and the plan updates.
+  cold, and keeps every jump out under the smallest mass that could be left,
+  so the hole can only close on a pilot's jump home. Each pass through the
+  hole is its own wave: everyone going out is one wave, everyone coming home
+  the next. After a wave that might close it, check Show Info, set the hole's
+  stage on the signature, and the plan updates.
+- **Fleet comp and roles:** each pilot's ship gets a tag: **Battleship**,
+  **Hauler** or **Threader**, and the plan names the fleet a **Battleship
+  roll**, a **Hauler fleet** or a mixed roll. Hauler pilots without Tripwire
+  open on the mask are planned with a Higgs Anchor and a 100MN prop mod,
+  the usual Sigil rolling fit, because guessing too heavy keeps the jumps
+  out on the safe side.
+- **Threader:** a HIC with Zero-Point Mass Entanglers (a HIC whose fit is
+  read and has none rolls like any other ship). It stays out of the waves
+  until the hole is critical. Then the plan has it jump out with the
+  entanglers on (a fifth of its mass or less, shown as **ZPME** in the HUD)
+  and home with them off, so the hole closes on its return. Set the stage to
+  **Critical** from Show Info and the threader takes over; it also takes over
+  once the logged mass says the hole must be critical.
+
+  ![The Rolling HUD on a critical hole: the threader jumps out with its entanglers on, then home hot to close it](docs/screenshots/guide/rolling-hud-threading.png)
 
   ![The Mass dialog: jump log, mass left, the fleet's pilots with their ships and fits, and the rolling plan in waves](docs/screenshots/guide/mass-dialog.png)
 
 - **Rolling HUD:** **Open HUD** in the rolling plan opens a small window you
   can keep open while you roll. It shows who jumps next, which way and
-  **HOT** or **COLD**, and every pilot's jumps for each wave. When Show Info
+  **HOT**, **COLD** or **ZPME**, and every pilot's jump in each wave. When Show Info
   says the hole's stability is reduced or critical, click **Reduced** or
   **Critical** and the plan updates for everyone. It also updates by itself as
   jumps are logged and pilots move.

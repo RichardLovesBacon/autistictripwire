@@ -154,16 +154,81 @@ describe('Wormhole rolling', () => {
 		assert.deepStrictEqual(rollers[0].gear, { higgs: true });
 	});
 
-	it('lays out a wave for the HUD: each pilot\'s out and home jump with its place in the wave', () => {
-		const w = { steps: [
-			{ id: 'a', name: 'A', ship: 'Megathron', dir: 'out', hot: true, mass: 1, risk: 'safe' },
-			{ id: 'b', name: 'B', ship: 'Onyx', dir: 'out', hot: false, mass: 1, risk: 'safe' },
-			{ id: 'a', name: 'A', ship: 'Megathron', dir: 'home', hot: false, mass: 1, risk: 'safe' },
-			{ id: 'b', name: 'B', ship: 'Onyx', dir: 'home', hot: true, mass: 1, risk: 'may-close' },
+	it('shows each pass through the hole as its own wave: everyone out, then everyone home', () => {
+		const p = { waves: [
+			{ homecoming: true, outcome: 'open', total: 2, after: { min: 90, max: 190 }, steps: [{ id: 'c', name: 'C', dir: 'home', mass: 2, risk: 'safe' }] },
+			{ outcome: 'may-close', total: 40, after: { min: 50, max: 150 }, steps: [
+				{ id: 'a', name: 'A', dir: 'out', mass: 10, risk: 'safe' },
+				{ id: 'b', name: 'B', dir: 'out', mass: 10, risk: 'safe' },
+				{ id: 'a', name: 'A', dir: 'home', mass: 10, risk: 'safe' },
+				{ id: 'b', name: 'B', dir: 'home', mass: 10, risk: 'may-close' },
+			] },
 		] };
-		const rows = r.waveRows(w);
-		assert.deepStrictEqual(rows.map((x) => [x.name, x.out.n, x.out.hot, x.home.n, x.home.hot]), [['A', 1, true, 3, false], ['B', 2, false, 4, true]]);
-		const homecoming = r.waveRows({ steps: [{ id: 'c', name: 'C', ship: 'X', dir: 'home', hot: false, mass: 1, risk: 'safe' }] });
-		assert.deepStrictEqual([homecoming[0].out, homecoming[0].home.n], [null, 1]);
+		const ps = r.passes(p);
+		assert.deepStrictEqual(ps.map(w => [w.n, w.dir, w.steps.map(s => s.name).join(''), w.total, w.outcome]),
+			[[1, 'home', 'C', 2, 'open'], [2, 'out', 'AB', 20, 'open'], [3, 'home', 'AB', 20, 'may-close']]);
+		assert.ok(ps[0].homecoming);
+		assert.deepStrictEqual(ps[1].after, { min: 70, max: 170 }, 'remaining after the out pass');
+		assert.deepStrictEqual(ps[2].after, { min: 50, max: 150 });
+	});
+
+	it('knows a ship\'s rolling role from its group, and the fleet comp', () => {
+		assert.strictEqual(r.shipRole(894, null), 'threader');	// HIC, fit unknown
+		assert.strictEqual(r.shipRole(894, 4), 'threader');
+		assert.strictEqual(r.shipRole(894, 0), 'other', 'a HIC whose fit has no entanglers just rolls');
+		assert.strictEqual(r.shipRole(27), 'battleship');
+		assert.strictEqual(r.shipRole(900), 'battleship');	// Marauder
+		assert.strictEqual(r.shipRole(28), 'hauler');	// Sigil
+		assert.strictEqual(r.shipRole(380), 'hauler');	// Deep Space Transport
+		assert.strictEqual(r.shipRole(26), 'other');
+		assert.strictEqual(r.shipRole(undefined), 'other');
+		const comp = (roles) => r.fleetComp(roles.map(role => ({ role })));
+		assert.strictEqual(comp(['battleship', 'battleship', 'other', 'threader']).label, 'Battleship roll');
+		assert.strictEqual(comp(['hauler', 'hauler', 'hauler', 'battleship']).label, 'Hauler fleet');
+		assert.strictEqual(comp(['hauler', 'battleship']).label, 'Mixed roll');
+		assert.strictEqual(comp(['threader']).label, 'Threader only');
+		assert.strictEqual(comp(['battleship', 'threader']).threaders, 1);
+		assert.strictEqual(r.fleetComp([]), null);
+	});
+
+	const hic = { id: 9, name: 'T', ship: 'Onyx', mass: 15.4 * kt, higgs: false, side: 'home', role: 'threader' };
+	const bs = (id) => ({ id, name: 'BS' + id, ship: 'Megathron', mass: 100 * kt, higgs: false, side: 'home', role: 'battleship' });
+
+	it('keeps the threader out of the waves until the hole is critical', () => {
+		const p = r.plan({ min: 1800 * kt, max: 2200 * kt, totalMin: 1800 * kt, totalMax: 2200 * kt, jumpLimit: 375 * kt, ships: [bs(1), bs(2), bs(3), hic] });
+		const steps = [].concat(...p.waves.slice(0, -1).map(w => w.steps));
+		assert.ok(steps.every(s => s.id !== 9), 'no threader in the rolling waves');
+		assert.strictEqual(p.notes.length, 1);
+		assert.ok(/T \(Onyx\) is the threader/.test(p.notes[0]), p.notes[0]);
+	});
+
+	it('threads a critical hole: out with entanglers on, home with them off so it closes on the return', () => {
+		const p = r.plan({ min: 0, max: 40 * kt, critical: true, totalMin: 1800 * kt, totalMax: 2200 * kt, jumpLimit: 375 * kt, ships: [bs(1), hic] });
+		assert.strictEqual(p.closes, 'sure');
+		assert.strictEqual(p.waves.length, 1);
+		const [out, back] = p.waves[0].steps;
+		assert.ok(p.waves[0].threading);
+		assert.deepStrictEqual([out.name, out.dir, out.entangled, back.dir, back.entangled, back.hot], ['T', 'out', true, 'home', false, true]);
+		assert.strictEqual(Math.round(out.mass / 1000), Math.round(15.4 * kt * 0.2 / 1000), 'a fifth of its mass');
+		assert.strictEqual(back.mass, r.jumpMass(15.4 * kt, true, false));
+		assert.strictEqual(back.risk, 'closes');
+		const ps = r.passes(p);
+		assert.deepStrictEqual(ps.map(w => w.dir), ['out', 'home']);
+	});
+
+	it('threads again while a critical hole stays open, and is stuck without rollers before crit', () => {
+		const p = r.plan({ min: 100 * kt, max: 150 * kt, critical: true, ships: [hic] });
+		assert.ok(p.waves.length >= 2 && p.waves.every(w => w.threading));
+		assert.ok(p.closes);
+		const early = r.plan({ min: 1000 * kt, max: 1500 * kt, totalMin: 1800 * kt, totalMax: 2200 * kt, ships: [hic] });
+		assert.strictEqual(early.waves.length, 0);
+		assert.ok(/Only the threader/.test(early.stuck), early.stuck);
+	});
+
+	it('switches to the threader once the rolling waves leave the hole surely critical', () => {
+		// 380-400kt left of a 1800-2200kt hole: one battleship round leaves under 180kt, surely critical
+		const p = r.plan({ min: 380 * kt, max: 400 * kt, totalMin: 1800 * kt, totalMax: 2200 * kt, jumpLimit: 375 * kt, ships: [bs(1), hic] });
+		assert.ok(p.closes, JSON.stringify(p.stuck));
+		assert.deepStrictEqual(p.waves.map(w => !!w.threading), [false, true, true], 'the threader finishes it');
 	});
 });

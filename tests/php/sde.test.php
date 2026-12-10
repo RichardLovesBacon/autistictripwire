@@ -65,11 +65,37 @@ check($b['systems'][31000005]['class'] === 1 && $b['systems'][31000005]['effect'
 check($b['systems'][31000006]['class'] === 2 && !isset($b['systems'][31000006]['effect']), 'build: constellation class wins over the region\'s');
 check($b['systems'][31000001]['class'] === 14 && $b['systems'][31000001]['effect'] === 'Red Giant' && $b['systems'][31000001]['factionID'] === 500027, 'build: system class wins');
 check($b['map']['shortest'] === array('142' => array('144' => 0), '144' => array('142' => 0)), 'build: gates both ways, by systemID - 30000000', json_encode($b['map']));
-check($b['mass'] === array(582 => array('typeName' => 'Bantam', 'mass' => 1480000), 587 => array('typeName' => 'Rifter', 'mass' => 1067000)), 'build: ship masses only, whole numbers stay whole', json_encode($b['mass']));
+check($b['mass'] === array(582 => array('typeName' => 'Bantam', 'mass' => 1480000, 'groupID' => 25), 587 => array('typeName' => 'Rifter', 'mass' => 1067000, 'groupID' => 25)), 'build: ship masses and groups only, whole numbers stay whole', json_encode($b['mass']));
 check($b['regions'][11000033] === array('name' => 'K-R00033') && $b['factions'][500027] === array('name' => 'Drifters'), 'build: region and faction names in English');
 
 check(tp_sde_sane($b) === 'only 5 systems', 'sane: a thin build is refused', (string) tp_sde_sane($b));
 check(tp_sde_sane($b, array('systems' => 1, 'regions' => 1, 'factions' => 1, 'jumps' => 1, 'mass' => 1)) === null, 'sane: passes with low limits');
+
+// The current export names each row's ID (typeID, solarSystemID...) instead of _key,
+// and puts a system's faction on its constellation or region
+$dir2 = $dir . '/named';
+@mkdir($dir2);
+sde_fixture($dir2, 'mapRegions', array(array('regionID' => 10000002, 'name' => $n('The Forge'), 'factionID' => 500001)));
+sde_fixture($dir2, 'mapConstellations', array(array('constellationID' => 20000020, 'regionID' => 10000002, 'name' => $n('Kimotoro'), 'factionID' => 500001)));
+sde_fixture($dir2, 'mapSolarSystems', array(
+	array('solarSystemID' => 30000142, 'name' => $n('Jita'), 'securityStatus' => 0.9459131360054016, 'constellationID' => 20000020, 'regionID' => 10000002),
+	array('solarSystemID' => 30000144, 'name' => $n('Perimeter'), 'securityStatus' => 0.95, 'constellationID' => 20000020, 'regionID' => 10000002),
+));
+sde_fixture($dir2, 'mapStargates', array(
+	array('stargateID' => 50001248, 'solarSystemID' => 30000142, 'typeID' => 29633, 'destination' => array('solarSystemID' => 30000144, 'stargateID' => 50001249)),
+	array('stargateID' => 50001249, 'solarSystemID' => 30000144, 'typeID' => 29633, 'destination' => array('stargateID' => 50001248)),
+));
+sde_fixture($dir2, 'mapSecondarySuns', array());
+sde_fixture($dir2, 'factions', array(array('factionID' => 500001, 'name' => $n('Caldari State'))));
+sde_fixture($dir2, 'groups', array(array('groupID' => 894, 'categoryID' => 6, 'name' => $n('Heavy Interdiction Cruiser'))));
+sde_fixture($dir2, 'types', array(array('typeID' => 11995, 'groupID' => 894, 'name' => $n('Onyx'), 'mass' => 15400000)));
+$b2 = tp_sde_build($dir2);
+check(is_array($b2) && count($b2['systems']) === 2 && $b2['regions'][10000002] === array('name' => 'The Forge'), 'build: named IDs read like _key', is_string($b2) ? $b2 : json_encode($b2['systems']));
+check(is_array($b2) && $b2['systems'][30000142]['factionID'] === 500001, 'build: faction from the constellation when the system has none');
+check(is_array($b2) && $b2['map']['shortest'] === array('142' => array('144' => 0), '144' => array('142' => 0)), 'build: named stargate IDs resolve', is_array($b2) ? json_encode($b2['map']) : '');
+check(is_array($b2) && $b2['mass'] === array(11995 => array('typeName' => 'Onyx', 'mass' => 15400000, 'groupID' => 894)), 'build: named type and group IDs', is_array($b2) ? json_encode($b2['mass']) : '');
+array_map('unlink', glob($dir2 . '/*'));
+@rmdir($dir2);
 
 // Merge into the current appData
 $current = array(
