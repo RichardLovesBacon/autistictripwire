@@ -695,6 +695,7 @@ function tp_fleet_attach_gear(array $snaps, array $tracking, array $fits) {
 				$gear['fit'] = array('status' => (string) $fr['status'],
 					'prop' => $fr['propName'] !== null ? array('name' => (string) $fr['propName'], 'mass' => (int) $fr['propMass']) : null,
 					'higgs' => $fr['higgs'] !== null ? (string) $fr['higgs'] : null,
+					'entanglers' => isset($fr['entanglers']) ? (int) $fr['entanglers'] : null,
 					'readAt' => $fr['readAt'] !== null ? (int) $fr['readAt'] : null);
 			}
 			$m['gear'] = $gear;
@@ -716,7 +717,7 @@ function tp_fleet_with_gear(PDO $db, $maskID, array $snaps) {
 	$tracking = $stmt->fetchAll(PDO::FETCH_ASSOC);
 	$fits = array();
 	try {
-		$stmt = $db->prepare('SELECT characterID, shipID, status, propName, propMass, higgs, readAt FROM character_fits WHERE maskID = :m AND characterID IN (' . $in . ')');
+		$stmt = $db->prepare('SELECT characterID, shipID, status, propName, propMass, higgs, entanglers, readAt FROM character_fits WHERE maskID = :m AND characterID IN (' . $in . ')');
 		$stmt->execute(array(':m' => $maskID));
 		$fits = $stmt->fetchAll(PDO::FETCH_ASSOC);
 	} catch (PDOException $e) { /* table not created yet: flags only */ }

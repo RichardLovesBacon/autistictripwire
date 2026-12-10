@@ -13,6 +13,15 @@ tripwire.rolling = (function() {
 	var PROP_SUBCAP = 50e6, PROP_CAP = 500e6, CAPITAL = 500e6;
 	var VARIANCE = 0.1;            // total mass is the nominal mass ±10%
 	var MAX_SHIPS_PER_WAVE = 7;    // brute force limit
+	// A Zero-Point Mass Entangler cuts a HIC's mass by 80% while it runs. More
+	// of them make it lighter still, so planning with one is the heaviest the
+	// ship can be with them on.
+	var ENTANGLED = 0.2;
+	// What a hull does in a roll, by SDE ship group: HICs thread a critical
+	// hole, battleships (incl. Black Ops and Marauders) and haulers (industrials,
+	// Deep Space Transports, Blockade Runners) roll it.
+	var ROLE_GROUPS = { 894: "threader", 27: "battleship", 898: "battleship", 900: "battleship", 28: "hauler", 380: "hauler", 1202: "hauler" };
+	var ROLE_LABELS = { threader: "Threader", battleship: "Battleship", hauler: "Hauler" };
 	var summary = {};              // wormholeID -> {used, jumps, unknown}
 	var timer = null;
 
@@ -92,18 +101,50 @@ tripwire.rolling = (function() {
 	function stageRank(s) { return Math.max(0, STAGES.indexOf(s)); }
 
 	/**
+	 * A ship's rolling role from its SDE group: threader, battleship, hauler or
+	 * other. A HIC is the threader unless its fit was read and has no Mass
+	 * Entanglers (entanglers === 0): then it is just another roller.
+	 */
+	function shipRole(groupID, entanglers) {
+		var role = ROLE_GROUPS[groupID] || "other";
+		return role === "threader" && entanglers === 0 ? "other" : role;
+	}
+
+	/**
+	 * The fleet's comp from the pilots at the hole: {key, label, threaders}.
+	 * Battleship roll or Hauler fleet when more than half of the rolling ships
+	 * (threaders aside) are of that kind, else a mixed roll; null without pilots.
+	 */
+	function fleetComp(ships) {
+		var n = { battleship: 0, hauler: 0, other: 0 }, threaders = 0;
+		(ships || []).forEach(function(s) {
+			if (s.role === "threader") { threaders++; } else { n[n[s.role] !== undefined ? s.role : "other"]++; }
+		});
+		var rolling = n.battleship + n.hauler + n.other;
+		if (!rolling && !threaders) { return null; }
+		var key = !rolling ? "threader" : n.battleship * 2 > rolling ? "battleship" : n.hauler * 2 > rolling ? "hauler" : "mixed";
+		var label = { threader: "Threader only", battleship: "Battleship roll", hauler: "Hauler fleet", mixed: "Mixed roll" }[key];
+		return { key: key, label: label, threaders: threaders, counts: n };
+	}
+
+	/**
 	 * Plan jumps to close a hole with every pilot ending on the home side.
-	 * opts: {min, max} remaining, jumpLimit, allowHot, ships: [{id, name, ship,
-	 * mass, higgs, side: "home"|"far"}].
+	 * opts: {min, max} remaining, jumpLimit, allowHot, critical (Show Info
+	 * says so), totalMin / totalMax (the hole's total mass range), ships: [{id,
+	 * name, ship, mass, higgs, side: "home"|"far", role}].
 	 * Safety rule: within a wave every jump but the last must be sure not to
 	 * close the hole (running total below the smallest remaining), and the last
 	 * one is always a pilot going home. A hole that closes as you jump lets
 	 * that ship through, so the only pilot who can be cut off is one still out.
+	 * Threaders (role "threader") stay out of the waves until the hole is
+	 * critical; then each threading wave is the threader jumping out with its
+	 * entanglers on (a fifth of its mass or less) and home with them off, so
+	 * the hole closes on its return.
 	 */
 	function plan(opts) {
 		var rmin = opts.min, rmax = opts.max, limit = opts.jumpLimit || Infinity;
 		var allowHot = opts.allowHot !== false;
-		var res = { waves: [], closes: false, stuck: null, warnings: [] };
+		var res = { waves: [], closes: false, stuck: null, warnings: [], notes: [] };
 		var fits = function(m) { return m <= limit; };
 		var modes = function(s) {
 			var out = [];
@@ -118,7 +159,7 @@ tripwire.rolling = (function() {
 
 		var step = function(s, dir, m, before) {
 			var after = before + m.mass;
-			return { id: s.id, name: s.name, ship: s.ship, dir: dir, hot: m.hot, mass: m.mass,
+			return { id: s.id, name: s.name, ship: s.ship, role: s.role || "other", dir: dir, hot: m.hot, entangled: !!m.entangled, mass: m.mass,
 				risk: after >= rmax ? "closes" : after >= rmin ? "may-close" : "safe" };
 		};
 		var finishWave = function(steps) {
@@ -128,6 +169,16 @@ tripwire.rolling = (function() {
 			rmin = Math.max(rmin - total, 0); rmax = rmax - total;
 			wave.after = { min: rmin, max: rmax };
 			return wave;
+		};
+		// The threader: out with the entanglers on, home with them off (hot when it can, to close the hole)
+		var threadBack = function(s) { var m = modes(s); return m.length ? m[m.length - 1] : { hot: false, mass: s.mass }; };
+		var threadWave = function(s) {
+			var out = { hot: false, entangled: true, mass: jumpMass(s.mass * ENTANGLED, false, s.higgs) };
+			var back = threadBack(s);
+			var w = finishWave([step(s, "out", out, 0), step(s, "home", back, out.mass)]);
+			w.threading = true;
+			if (w.outcome !== "open") { res.closes = w.outcome === "closes" ? "sure" : "maybe"; return true; }
+			return false;
 		};
 
 		// Wave 0: pilots on the far side come home first, lightest first
@@ -148,15 +199,35 @@ tripwire.rolling = (function() {
 			if (w0.outcome !== "open") { res.closes = w0.outcome === "closes" ? "sure" : "maybe"; return res; }
 		}
 
-		var home = ships.filter(function(s) { return s.side === "home" || s.side === "far"; })
+		var atHole = ships.filter(function(s) { return s.side === "home" || s.side === "far"; });
+		var threaders = atHole.filter(function(s) { return s.role === "threader"; })
+			.sort(function(a, b) { return threadBack(b).mass - threadBack(a).mass; });
+		var home = atHole.filter(function(s) { return s.role !== "threader"; })
 			.sort(function(a, b) { return jumpMass(b.mass, false, b.higgs) - jumpMass(a.mass, false, a.higgs); })
 			.slice(0, MAX_SHIPS_PER_WAVE);
-		if (!home.length) { res.stuck = "No pilots at the hole to roll it."; return res; }
+		if (!home.length && !threaders.length) { res.stuck = "No pilots at the hole to roll it."; return res; }
+		// Sure to be critical: Show Info says so, or under 10% is left of even the smallest total
+		var critical = function() { return opts.critical || (opts.totalMin > 0 && rmax < 0.1 * opts.totalMin); };
+		var mayBeCritical = function() { return critical() || (opts.totalMax > 0 && rmin < 0.1 * opts.totalMax); };
+		if (threaders.length && !critical()) {
+			res.notes.push(threaders.map(function(t) { return t.name + " (" + t.ship + ")"; }).join(", ") +
+				(threaders.length === 1 ? " is the threader" : " are threaders") + ": kept out of the waves until the hole is critical.");
+		}
 
 		for (var wi = 0; wi < 12; wi++) {
-			var best = bestWave(home, modes, rmin, rmax);
+			if (threaders.length && critical()) {
+				if (threadWave(threaders[0])) { return res; }
+				continue;
+			}
+			var best = home.length ? bestWave(home, modes, rmin, rmax) : null;
+			if (!best && threaders.length && mayBeCritical()) {
+				res.warnings.push("Thread only once Show Info says the hole is critical: set the stage, and this plan uses " + threaders[0].name + ".");
+				if (threadWave(threaders[0])) { return res; }
+				continue;
+			}
 			if (!best) {
-				res.stuck = "Every possible jump out could close the hole and leave a pilot outside. Check the hole's stage in game, set it on the signature, or bring a lighter ship.";
+				res.stuck = !home.length ? "Only the threader is at the hole, and it waits until the hole is critical. Bring ships to roll it down first." :
+					"Every possible jump out could close the hole and leave a pilot outside. Check the hole's stage in game, set it on the signature, or bring a lighter ship.";
 				return res;
 			}
 			var steps = [], sum = 0;
@@ -210,6 +281,46 @@ tripwire.rolling = (function() {
 		return best;
 	}
 
+	/**
+	 * The plan as passes through the hole, which is how waves are called: every
+	 * pilot going out is one wave, every pilot coming home the next. A round of
+	 * the plan (out and home, planned together for safety) becomes two.
+	 * [{n, dir: "out"|"home", steps, total, outcome, after, homecoming, threading}]
+	 */
+	function passes(r) {
+		var out = [];
+		(r.waves || []).forEach(function(w) {
+			var groups = [];
+			w.steps.forEach(function(st) {
+				var g = groups[groups.length - 1];
+				if (!g || g.dir !== st.dir) {
+					g = { dir: st.dir, steps: [], total: 0, homecoming: !!w.homecoming, threading: !!w.threading };
+					groups.push(g);
+				}
+				g.steps.push(st); g.total += st.mass;
+			});
+			// remaining after each pass, back from the round's end
+			var aMin = w.after.min, aMax = w.after.max;
+			for (var i = groups.length - 1; i >= 0; i--) {
+				var g = groups[i];
+				g.after = { min: aMin, max: aMax };
+				g.outcome = i === groups.length - 1 ? w.outcome :
+					g.steps.some(function(x) { return x.risk === "closes"; }) ? "closes" :
+					g.steps.some(function(x) { return x.risk === "may-close"; }) ? "may-close" : "open";
+				aMin += g.total; aMax += g.total;
+			}
+			groups.forEach(function(g) { g.n = out.length + 1; out.push(g); });
+		});
+		return out;
+	}
+
+	/** A pass's heading: "Wave 3: out" and so on */
+	function passTitle(g) {
+		return "Wave " + g.n + ": " + (g.homecoming ? "everyone home" :
+			g.threading ? (g.dir === "out" ? "threader out, entanglers on" : "threader home, entanglers off") :
+			g.dir === "out" ? "out" : "home");
+	}
+
 	function kt(kg) { return Math.round(kg / 1e6).toLocaleString() + "kt"; }
 	function range(r) { return r.min === r.max ? kt(r.min) : kt(r.min) + "–" + kt(Math.max(r.max, 0)); }
 
@@ -258,7 +369,7 @@ tripwire.rolling = (function() {
 		var f = fits[characterID], ok = fitFor(characterID);
 		if (ok) {
 			var time = ok.readAt ? new Date(ok.readAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "?";
-			return { text: (ok.prop ? ok.prop.name : "No prop mod") + (ok.higgs ? " + Higgs" : "") + " (" + time + ")",
+			return { text: (ok.prop ? ok.prop.name : "No prop mod") + (ok.higgs ? " + Higgs" : "") + (ok.entanglers ? " + " + ok.entanglers + " entangler" + (ok.entanglers === 1 ? "" : "s") : "") + " (" + time + ")",
 				tip: "Fit read from ESI assets at " + time + ". ESI can be up to an hour behind a refit." };
 		}
 		if (!f) { return null; }
@@ -360,13 +471,14 @@ tripwire.rolling = (function() {
 	 * and a prop mod are assumed. {higgs, prop, propMass, canHot, fit: {text, tip}|null, shared}
 	 */
 	function sharedGear(g) {
-		if (!g) { return { higgs: false, prop: false, propMass: null, canHot: true, fit: null, shared: false }; }
+		if (!g) { return { higgs: false, prop: false, propMass: null, canHot: true, entanglers: null, fit: null, shared: false }; }
 		var f = g.fit && g.fit.status === "ok" ? g.fit : null;
 		var time = f && f.readAt ? new Date(f.readAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 		var parts = [];
-		if (f) { parts.push((f.prop ? f.prop.name : "No prop mod") + (f.higgs ? " + Higgs" : "") + (time ? " (" + time + ")" : "")); }
+		if (f) { parts.push((f.prop ? f.prop.name : "No prop mod") + (f.higgs ? " + Higgs" : "") + (f.entanglers ? " + " + f.entanglers + " entangler" + (f.entanglers === 1 ? "" : "s") : "") + (time ? " (" + time + ")" : "")); }
 		else { parts.push((g.higgs ? "Higgs" : "No Higgs") + (g.hot ? ", jumping hot" : "")); }
 		return { higgs: !!g.higgs, prop: !!g.hot, propMass: f && f.prop ? f.prop.mass : g.propMass, canHot: f ? !!f.prop : true,
+			entanglers: f && typeof f.entanglers === "number" ? f.entanglers : null,
 			fit: { text: parts.join(""), tip: f ? "Fit read from their ESI assets" + (time ? " at " + time : "") + ", shared on this mask by their Tripwire" :
 				"From their Tracking card, shared on this mask by their Tripwire (no fit read for this ship)" }, shared: true };
 	}
@@ -376,15 +488,22 @@ tripwire.rolling = (function() {
 		return rollers().map(function(r) {
 			var ship = appData.mass[r.shipTypeID];
 			var side = r.systemID == st.home ? "home" : (r.systemID == c.a || r.systemID == c.b) ? "far" : "away";
+			var groupID = ship && ship.groupID;
 			var base = { id: r.id, name: r.name, own: r.own, ship: ship ? ship.typeName : (r.shipName || "?"),
 				mass: ship ? parseFloat(ship.mass) : 0, side: side, docked: !!r.stationID, included: !st.excluded[r.id] };
 			if (r.own) {
 				var mo = tracking.massOptions(r.id), fit = fitFor(r.id);
+				var ent = fit && typeof fit.entanglers === "number" ? fit.entanglers : null;
 				return Object.assign(base, { higgs: mo.higgs, prop: mo.prop, propMass: fit && fit.prop ? fit.prop.mass : null,
-					canHot: fit ? !!fit.prop : true, fit: fitNote(r.id), shared: false });
+					canHot: fit ? !!fit.prop : true, fit: fitNote(r.id), shared: false, entanglers: ent, role: shipRole(groupID, ent) });
 			}
-			var g = sharedGear(r.gear);
-			return Object.assign(base, { higgs: g.higgs, prop: g.prop, propMass: g.propMass, canHot: g.canHot, fit: g.fit, shared: g.shared });
+			var g = sharedGear(r.gear), role = shipRole(groupID, g.entanglers);
+			if (!r.gear && role === "hauler") {
+				// A hauler roller is usually fitted with a Higgs Anchor: assuming one keeps its jumps out on the safe side
+				return Object.assign(base, { higgs: true, prop: true, propMass: null, canHot: true, entanglers: null, role: role, shared: false,
+					fit: { text: "Assumed Higgs + 100MN", tip: "On another account without Tripwire open on this mask. Hauler rollers usually have a Higgs Anchor and an oversized prop mod, so the plan assumes both: heavier is the safe side for jumps out." } });
+			}
+			return Object.assign(base, { higgs: g.higgs, prop: g.prop, propMass: g.propMass, canHot: g.canHot, fit: g.fit, shared: g.shared, entanglers: g.entanglers, role: role });
 		});
 	}
 
@@ -439,6 +558,7 @@ tripwire.rolling = (function() {
 			"</select> <label><input type='checkbox' id='rolling-hot'" + (dialogState.allowHot ? " checked" : "") + "> Allow hot jumps</label></p>";
 
 		var ps = pilots(c);
+		html += compLine(fleetComp(ps.filter(function(p) { return p.included && p.side !== "away"; })));
 		html += "<table id='rolling-pilots'><thead><tr><th></th><th>Pilot</th><th>Ship</th><th>Cold / hot</th><th>Where</th></tr></thead><tbody>";
 		if (!ps.length) { html += "<tr><td colspan='5'>" + esc(noRollersText()) + "</td></tr>"; }
 		ps.forEach(function(p) {
@@ -446,32 +566,58 @@ tripwire.rolling = (function() {
 			html += "<tr class='rolling-" + p.side + "'><td><input type='checkbox' class='rolling-include' data-id='" + esc(p.id) + "'" +
 				(p.included && p.side !== "away" ? " checked" : "") + (p.side === "away" ? " disabled" : "") + "></td><td>" + esc(p.name) +
 				(p.own ? "" : p.shared ? " <span class='tp-muted' data-tooltip='On another account: fitting status shared on this mask by their Tripwire'>shared</span>" :
-					" <span class='tp-muted' data-tooltip='On another account without Tripwire open on this mask: Higgs and fit are unknown, so the plan assumes no Higgs and a prop mod'>fleet</span>") + "</td><td>" + esc(p.ship) +
+					" <span class='tp-muted' data-tooltip='On another account without Tripwire open on this mask: Higgs and fit are unknown, so the plan assumes " +
+					(p.role === "hauler" ? "a Higgs and a 100MN prop mod, as hauler rollers usually have" : "no Higgs and a prop mod") + "'>fleet</span>") + "</td><td>" + esc(p.ship) + roleTag(p.role) +
 				(p.higgs ? " <i data-icon='anchor' class='active' data-tooltip='Higgs Anchor'></i>" : "") +
 				(p.fit ? "<br><span class='rolling-fit' data-tooltip='" + esc(p.fit.tip) + "'>" + esc(p.fit.text) + "</span>" : "") + "</td><td>" +
-				(p.mass ? kt(jumpMass(p.mass, false, p.higgs)) + " / " + (p.canHot ? kt(jumpMass(p.mass, true, p.higgs, p.propMass)) : "no prop") : "?") +
+				(p.mass ? kt(jumpMass(p.mass, false, p.higgs)) + " / " + (p.canHot ? kt(jumpMass(p.mass, true, p.higgs, p.propMass)) : "no prop") +
+					(p.role === "threader" ? "<br><span class='rolling-entangled'>" + kt(jumpMass(p.mass * ENTANGLED, false, p.higgs)) + " entangled</span>" : "") : "?") +
 				"</td><td>" + where + (p.docked ? " (docked)" : "") + "</td></tr>";
 		});
 		html += "</tbody></table>";
 
 		var result = plan({ min: e.min, max: e.max, jumpLimit: c.type.jump, allowHot: dialogState.allowHot,
-			ships: ps.filter(function(p) { return p.included && p.side !== "away"; }) });
+			critical: c.wormhole.mass === "critical", totalMin: e.totalMin, totalMax: e.totalMax, ships: ps.filter(function(p) { return p.included && p.side !== "away"; }) });
 		html += renderPlan(result, sysName(far), sysName(dialogState.home));
 		box.innerHTML = html;
 		if (typeof Tooltips !== "undefined") { Tooltips.attach($(box).find("[data-tooltip]")); }
+	}
+
+	/** How a jump is made: hot, cold, or entanglers on */
+	function modeTag(s) {
+		return s.entangled ? "<span class='rolling-entangled' data-tooltip='Zero-Point Mass Entanglers active: a fifth of the ship&#39;s mass or less, so this jump can&#39;t close the hole'>entanglers on</span>" :
+			"<span class='" + (s.hot ? "rolling-hot'>hot" : "rolling-cold'>cold") + "</span>";
+	}
+
+	function roleTag(role) {
+		if (!ROLE_LABELS[role]) { return ""; }
+		var tip = role === "threader" ? "HIC with Mass Entanglers: kept for when the hole is critical, then jumps out with them on and home with them off so the hole closes on its return" :
+			role === "hauler" ? "Hauler roller: usually a Sigil with a Higgs Anchor and an oversized prop mod" : "Battleship roller";
+		return " <span class='rolling-role rolling-role-" + role + "' data-tooltip='" + esc(tip) + "'>" + ROLE_LABELS[role] + "</span>";
+	}
+
+	function compLine(comp) {
+		if (!comp) { return ""; }
+		var bits = [];
+		if (comp.counts.battleship) { bits.push(comp.counts.battleship + " battleship" + (comp.counts.battleship === 1 ? "" : "s")); }
+		if (comp.counts.hauler) { bits.push(comp.counts.hauler + " hauler" + (comp.counts.hauler === 1 ? "" : "s")); }
+		if (comp.counts.other) { bits.push(comp.counts.other + " other"); }
+		if (comp.threaders) { bits.push(comp.threaders + " threader" + (comp.threaders === 1 ? "" : "s")); }
+		return "<div class='rolling-comp rolling-comp-" + comp.key + "'>Fleet: <b>" + esc(comp.label) + "</b> <span class='tp-muted'>(" + esc(bits.join(", ")) + ")</span></div>";
 	}
 
 	function renderPlan(r, farName, homeName) {
 		var html = "";
 		r.warnings.forEach(function(w) { html += "<p class='rolling-warn'>" + esc(w) + "</p>"; });
 		if (!r.waves.length && r.stuck) { return html + "<p class='rolling-warn'>" + esc(r.stuck) + "</p>"; }
+		r.notes.forEach(function(n) { html += "<p class='tp-status'>" + esc(n) + "</p>"; });
 		html += "<ol class='rolling-plan'>";
-		r.waves.forEach(function(w, wi) {
-			html += "<li><b>" + (w.homecoming ? "Bring everyone home" : "Wave " + (r.waves[0].homecoming ? wi : wi + 1)) + "</b> (" + kt(w.total) + ")<ul>";
+		passes(r).forEach(function(w) {
+			html += "<li><b>" + esc(passTitle(w)) + "</b> (" + kt(w.total) + ")<ul>";
 			w.steps.forEach(function(s) {
 				var risk = s.risk === "closes" ? " <b class='critical'>closes the hole</b>" : s.risk === "may-close" ? " <b class='destab'>may close the hole</b>" : "";
-				html += "<li>" + esc(s.name) + " (" + esc(s.ship) + ") jumps " + (s.dir === "out" ? "out to " + esc(farName) : "home to " + esc(homeName)) +
-					" <span class='" + (s.hot ? "rolling-hot'>hot" : "rolling-cold'>cold") + "</span>, " + kt(s.mass) + risk + "</li>";
+				html += "<li>" + esc(s.name) + " (" + esc(s.ship) + ") jumps " + (s.dir === "out" ? "out to " + esc(farName) : "home to " + esc(homeName)) + " " +
+					modeTag(s) + ", " + kt(s.mass) + risk + "</li>";
 			});
 			html += "</ul>";
 			if (w.outcome === "open") { html += "<span class='tp-status'>Leaves about " + range(w.after) + ".</span>"; }
@@ -480,7 +626,7 @@ tripwire.rolling = (function() {
 		});
 		html += "</ol>";
 		if (r.stuck) { html += "<p class='rolling-warn'>" + esc(r.stuck) + "</p>"; }
-		if (r.waves.length > 1) { html += "<p class='tp-status'>Polarization: a pilot can jump out again 5 minutes after their last jump out.</p>"; }
+		if (passes(r).length > 2) { html += "<p class='tp-status'>Polarization: a pilot can jump out again 5 minutes after their last jump out.</p>"; }
 		return html;
 	}
 
@@ -507,19 +653,6 @@ tripwire.rolling = (function() {
 	var HUD_POLL_MS = 8 * 1000;
 	var hud = null;    // {wormholeID, home, allowHot, excluded} while the HUD is open
 
-	/**
-	 * Each pilot's jumps in a wave, in order: [{id, name, ship, out: step|null,
-	 * home: step|null}] with step.n the jump's place in the wave (1-based).
-	 */
-	function waveRows(w) {
-		var rows = {}, order = [];
-		w.steps.forEach(function(s, i) {
-			if (!rows[s.id]) { rows[s.id] = { id: s.id, name: s.name, ship: s.ship, out: null, home: null }; order.push(s.id); }
-			rows[s.id][s.dir === "out" ? "out" : "home"] = Object.assign({ n: i + 1 }, s);
-		});
-		return order.map(function(id) { return rows[id]; });
-	}
-
 	function syncHud() {
 		if (hud && hud.wormholeID === dialogState.wormholeID) {
 			hud.home = dialogState.home; hud.allowHot = dialogState.allowHot; hud.excluded = Object.assign({}, dialogState.excluded);
@@ -544,6 +677,10 @@ tripwire.rolling = (function() {
 		fetchSummary();
 	}
 
+	function hudMode(st) {
+		return "<span class='rolling-hud-mode " + (st.entangled ? "entangled' data-tooltip='Mass Entanglers on'>ZPME" : st.hot ? "hot'>HOT" : "cold'>COLD") + "</span>";
+	}
+
 	function stageButton(stage, label, current, tip) {
 		return "<button type='button' class='rolling-hud-stage" + (current === stage ? " active " + stage : "") + "' data-stage='" + stage + "' data-tooltip='" + esc(tip) + "'>" + label + "</button>";
 	}
@@ -560,7 +697,8 @@ tripwire.rolling = (function() {
 		var s = summary[hud.wormholeID] || { used: 0, jumps: 0 };
 		var e = estimate(c.type.mass, s.used, c.wormhole.mass);
 		var ps = pilots(c, hud).filter(function(p) { return p.included && p.side !== "away"; });
-		var r = plan({ min: e.min, max: e.max, jumpLimit: c.type.jump, allowHot: hud.allowHot, ships: ps });
+		var r = plan({ min: e.min, max: e.max, jumpLimit: c.type.jump, allowHot: hud.allowHot,
+			critical: c.wormhole.mass === "critical", totalMin: e.totalMin, totalMax: e.totalMax, ships: ps });
 
 		var html = "<div class='rolling-hud-head'><b>About " + range(e) + " left</b> <span class='tp-muted'>· " + s.jumps + (s.jumps === 1 ? " jump" : " jumps") + " logged · " +
 			new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + "</span></div>";
@@ -568,6 +706,8 @@ tripwire.rolling = (function() {
 			stageButton("stable", "Stable", c.wormhole.mass, "Not yet reduced: over 50% of its mass left") +
 			stageButton("destab", "Reduced", c.wormhole.mass, "\u201CThis wormhole has had its stability reduced\u201D: 10-50% left") +
 			stageButton("critical", "Critical", c.wormhole.mass, "\u201CThis wormhole has had its stability critically disrupted\u201D: under 10% left") + "</div>";
+		html += compLine(fleetComp(ps));
+		r.notes.forEach(function(n) { html += "<p class='tp-status'>" + esc(n) + "</p>"; });
 		r.warnings.forEach(function(w) { html += "<p class='rolling-warn'>" + esc(w) + "</p>"; });
 		if (!ps.length) {
 			html += "<p class='tp-status'>" + esc(rollers().length ? "Nobody in your fleet is at the hole." : noRollersText()) + "</p>";
@@ -576,20 +716,16 @@ tripwire.rolling = (function() {
 		} else {
 			var next = r.waves[0].steps[0];
 			html += "<div class='rolling-hud-next'>Next: <b>" + esc(next.name) + "</b> jumps " + (next.dir === "out" ? "OUT to " + esc(sysName(far)) : "HOME to " + esc(sysName(hud.home))) +
-				" <span class='rolling-hud-mode " + (next.hot ? "hot'>HOT" : "cold'>COLD") + "</span> <span class='tp-muted'>" + kt(next.mass) + "</span></div>";
-			r.waves.forEach(function(w, wi) {
-				var title = w.homecoming ? "Bring everyone home" : "Wave " + (r.waves[0].homecoming ? wi : wi + 1);
-				html += "<table class='rolling-hud-wave" + (wi === 0 ? " current" : "") + "'><caption>" + title + " <span class='tp-muted'>(" + kt(w.total) + ")</span>" +
+				" " + hudMode(next) + " <span class='tp-muted'>" + kt(next.mass) + "</span></div>";
+			passes(r).forEach(function(w, wi) {
+				html += "<table class='rolling-hud-wave" + (wi === 0 ? " current" : "") + "'><caption>" + esc(passTitle(w)) + (w.dir === "out" ? " to " + esc(sysName(far)) : "") +
+					" <span class='tp-muted'>(" + kt(w.total) + ")</span>" +
 					(w.outcome === "closes" ? " <b class='critical'>closes it</b>" : w.outcome === "may-close" ? " <b class='destab'>may close it</b>" : "") + "</caption>" +
-					"<tr><th>Pilot</th><th>Out</th><th>Home</th></tr>";
-				waveRows(w).forEach(function(row) {
-					var cell = function(st) {
-						if (!st) { return "<td class='tp-muted'>\u2013</td>"; }
-						var risk = st.risk === "closes" ? " critical" : st.risk === "may-close" ? " destab" : "";
-						return "<td><span class='rolling-hud-n'>" + st.n + "</span> <span class='rolling-hud-mode " + (st.hot ? "hot'>HOT" : "cold'>COLD") + "</span>" +
-							"<span class='tp-muted" + risk + "'> " + kt(st.mass) + (st.risk !== "safe" ? (st.risk === "closes" ? " closes" : " may close") : "") + "</span></td>";
-					};
-					html += "<tr><td>" + esc(row.name) + "<br><span class='tp-muted'>" + esc(row.ship) + "</span></td>" + cell(row.out) + cell(row.home) + "</tr>";
+					"<tr><th>#</th><th>Pilot</th><th>Jump</th></tr>";
+				w.steps.forEach(function(st, i) {
+					var risk = st.risk === "closes" ? " critical" : st.risk === "may-close" ? " destab" : "";
+					html += "<tr><td class='rolling-hud-n'>" + (i + 1) + "</td><td>" + esc(st.name) + roleTag(st.role) + "<br><span class='tp-muted'>" + esc(st.ship) + "</span></td>" +
+						"<td>" + hudMode(st) + "<span class='tp-muted" + risk + "'> " + kt(st.mass) + (st.risk !== "safe" ? (st.risk === "closes" ? " closes" : " may close") : "") + "</span></td></tr>";
 				});
 				html += "</table>";
 				if (w.outcome === "open") { html += "<div class='tp-muted rolling-hud-after'>Leaves about " + range(w.after) + "</div>"; }
@@ -620,7 +756,7 @@ tripwire.rolling = (function() {
 
 	return {
 		jumpMass: jumpMass, parseFlags: parseFlags, summarise: summarise, estimate: estimate,
-		impliedStage: impliedStage, plan: plan, fleetRollers: fleetRollers, sharedGear: sharedGear, waveRows: waveRows, openHud: openHud,
+		impliedStage: impliedStage, plan: plan, passes: passes, shipRole: shipRole, fleetComp: fleetComp, fleetRollers: fleetRollers, sharedGear: sharedGear, openHud: openHud,
 		renderMap: renderMap, renderPlanner: renderPlanner, refreshDialog: refreshDialog,
 		refresh: fetchSummary, fitFor: fitFor, fitNote: fitNote, fetchFits: fetchFits, shipChanged: shipChanged
 	};
