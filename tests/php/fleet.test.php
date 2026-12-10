@@ -222,12 +222,12 @@ $tracking = array(
 	array('characterID' => 13, 'shipID' => '503', 'shipTypeID' => 641, 'shipTypeName' => 'Megathron', 'online' => 0),
 );
 $fits = array(
-	array('characterID' => 10, 'shipID' => '500', 'status' => 'ok', 'propName' => '100MN Afterburner II', 'propMass' => 50000000, 'higgs' => 'Large Higgs Anchor I', 'readAt' => 1000),
+	array('characterID' => 10, 'shipID' => '500', 'status' => 'ok', 'propName' => '100MN Afterburner II', 'propMass' => 50000000, 'higgs' => 'Large Higgs Anchor I', 'entanglers' => 0, 'readAt' => 1000),
 	array('characterID' => 13, 'shipID' => '999', 'status' => 'ok', 'propName' => '500MN Microwarpdrive II', 'propMass' => 50000000, 'higgs' => null, 'readAt' => 900),
 );
 $g = tp_fleet_attach_gear($snaps, $tracking, $fits)[0]['members'];
 check($g[0]['gear']['hot'] && $g[0]['gear']['higgs'] && $g[0]['gear']['propMass'] === 100000 && $g[0]['gear']['online'], 'tracked member gets flags', json_encode($g[0]));
-check($g[0]['gear']['fit'] === array('status' => 'ok', 'prop' => array('name' => '100MN Afterburner II', 'mass' => 50000000), 'higgs' => 'Large Higgs Anchor I', 'readAt' => 1000), 'fit for the current ship shared');
+check($g[0]['gear']['fit'] === array('status' => 'ok', 'prop' => array('name' => '100MN Afterburner II', 'mass' => 50000000), 'higgs' => 'Large Higgs Anchor I', 'entanglers' => 0, 'readAt' => 1000), 'fit for the current ship shared');
 check(!isset($g[1]['gear']), 'flags for another ship type are not used');
 check(!isset($g[2]['gear']), 'untracked member has no gear');
 check(isset($g[3]['gear']) && $g[3]['gear']['fit'] === null && !$g[3]['gear']['online'], 'fit for an older ship dropped, flags kept');

@@ -44,6 +44,17 @@ check($fit['higgs'] === 'Large Higgs Anchor I', 'Higgs rig found');
 $bare = tp_fit_classify(array(1999), $types);
 check($bare['prop'] === null && $bare['higgs'] === null, 'no prop, no Higgs');
 check(tp_fit_classify(array(424242), $types)['prop'] === null, 'unknown type ignored');
+check($fit['entanglers'] === 0 && $bare['entanglers'] === 0, 'no entanglers on a normal fit');
+$types[49099] = array('name' => 'Zero-Point Mass Entangler', 'group_id' => 2008);
+$hic = tp_fit_fitted(array(
+	array('location_id' => 7, 'location_flag' => 'HiSlot0', 'type_id' => 49099),
+	array('location_id' => 7, 'location_flag' => 'HiSlot1', 'type_id' => 49099),
+	array('location_id' => 7, 'location_flag' => 'HiSlot2', 'type_id' => 49099),
+	array('location_id' => 7, 'location_flag' => 'HiSlot3', 'type_id' => 49099),
+	array('location_id' => 7, 'location_flag' => 'Cargo', 'type_id' => 49099),
+	array('location_id' => 7, 'location_flag' => 'MedSlot0', 'type_id' => 12066),
+), 7);
+check(tp_fit_classify($hic, $types)['entanglers'] === 4, 'threading HIC: each fitted entangler counted, cargo ignored');
 
 // Paged assets with a stubbed ESI and stubbed types
 $GLOBALS['tp_struct_esi_stub'] = function($path, $token) use ($assets, $ship) {

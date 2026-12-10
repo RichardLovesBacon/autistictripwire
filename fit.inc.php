@@ -14,6 +14,7 @@ require_once(__DIR__ . '/structures.inc.php'); // tp_struct_esi_get, tp_struct_t
 
 if (!defined('TP_FIT_SCOPE')) define('TP_FIT_SCOPE', 'esi-assets.read_assets.v1');
 if (!defined('TP_FIT_PROP_GROUP')) define('TP_FIT_PROP_GROUP', 46);     // Propulsion Module
+if (!defined('TP_FIT_ENTANGLER_GROUP')) define('TP_FIT_ENTANGLER_GROUP', 2008); // Mass Entanglers (Zero-Point Mass Entangler, HICs)
 if (!defined('TP_FIT_MASS_ADDITION')) define('TP_FIT_MASS_ADDITION', 796); // dogma attribute massAddition (kg)
 if (!defined('TP_FIT_MAX_PAGES')) define('TP_FIT_MAX_PAGES', 50);
 if (!defined('TP_FIT_MIN_TTL')) define('TP_FIT_MIN_TTL', 300);
@@ -46,10 +47,11 @@ function tp_fit_attribute(array $type, $attributeID) {
 /**
  * What the fit means for jump mass. $types: typeID => ESI type (name,
  * group_id, dogma_attributes). Returns prop: the heaviest prop mod (name,
- * mass in kg) or null, and higgs: the Higgs Anchor rig's name or null.
+ * mass in kg) or null, higgs: the Higgs Anchor rig's name or null, and
+ * entanglers: how many Zero-Point Mass Entanglers are fitted (threading HICs).
  */
 function tp_fit_classify(array $typeIDs, array $types) {
-	$prop = null; $higgs = null;
+	$prop = null; $higgs = null; $entanglers = 0;
 	foreach ($typeIDs as $t) {
 		if (!isset($types[$t]) || !is_array($types[$t])) continue;
 		$type = $types[$t];
@@ -59,8 +61,9 @@ function tp_fit_classify(array $typeIDs, array $types) {
 			if ($mass !== null && ($prop === null || $mass > $prop['mass'])) $prop = array('name' => $name, 'mass' => $mass, 'typeID' => (int) $t);
 		}
 		if (stripos($name, 'Higgs Anchor') !== false) $higgs = $name;
+		if (isset($type['group_id']) && (int) $type['group_id'] === TP_FIT_ENTANGLER_GROUP) $entanglers++;
 	}
-	return array('prop' => $prop, 'higgs' => $higgs);
+	return array('prop' => $prop, 'higgs' => $higgs, 'entanglers' => $entanglers);
 }
 
 /** Seconds until an ESI response expires, from its headers (at least TP_FIT_MIN_TTL). */
@@ -148,7 +151,7 @@ function tp_fit_character($characterID, $token, $shipItemID) {
 			'message' => 'This ship has no fitted modules in ESI assets yet (they can be up to an hour old)');
 	}
 	$fit = tp_fit_classify($fitted, tp_fit_types($fitted));
-	return array('status' => 'ok', 'shipID' => (string) $shipItemID, 'readAt' => $a['readAt'], 'prop' => $fit['prop'], 'higgs' => $fit['higgs']);
+	return array('status' => 'ok', 'shipID' => (string) $shipItemID, 'readAt' => $a['readAt'], 'prop' => $fit['prop'], 'higgs' => $fit['higgs'], 'entanglers' => $fit['entanglers']);
 }
 
 /**
@@ -158,15 +161,16 @@ function tp_fit_character($characterID, $token, $shipItemID) {
  */
 function tp_fit_share(PDO $db, $maskID, array $chars) {
 	if ($maskID === null || $maskID === '') return;
-	$stmt = $db->prepare('INSERT INTO character_fits (maskID, characterID, shipID, status, propName, propMass, higgs, readAt, updatedAt)
-		VALUES (:m, :c, :s, :st, :pn, :pm, :h, :r, :u)
-		ON DUPLICATE KEY UPDATE shipID = :s, status = :st, propName = :pn, propMass = :pm, higgs = :h, readAt = :r, updatedAt = :u');
+	$stmt = $db->prepare('INSERT INTO character_fits (maskID, characterID, shipID, status, propName, propMass, higgs, entanglers, readAt, updatedAt)
+		VALUES (:m, :c, :s, :st, :pn, :pm, :h, :e, :r, :u)
+		ON DUPLICATE KEY UPDATE shipID = :s, status = :st, propName = :pn, propMass = :pm, higgs = :h, entanglers = :e, readAt = :r, updatedAt = :u');
 	foreach ($chars as $cid => $f) {
 		if (!is_array($f) || !isset($f['status'], $f['shipID']) || !in_array($f['status'], array('ok', 'not_found'), true)) continue;
 		$prop = isset($f['prop']) && is_array($f['prop']) ? $f['prop'] : null;
 		$stmt->execute(array(':m' => $maskID, ':c' => (int) $cid, ':s' => (string) $f['shipID'], ':st' => $f['status'],
 			':pn' => $prop ? mb_substr((string) $prop['name'], 0, 100) : null, ':pm' => $prop ? (int) $prop['mass'] : null,
 			':h' => isset($f['higgs']) && $f['higgs'] !== null ? mb_substr((string) $f['higgs'], 0, 100) : null,
+			':e' => isset($f['entanglers']) ? (int) $f['entanglers'] : null,
 			':r' => isset($f['readAt']) ? (int) $f['readAt'] : null, ':u' => time()));
 	}
 }
