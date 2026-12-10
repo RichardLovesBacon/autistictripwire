@@ -88,3 +88,13 @@
 #rolling-hud .rolling-hud-after { margin: 2px 0 4px; }
 #rolling-hud .critical { color: var(--data-danger); }
 #rolling-hud .destab { color: var(--data-warn); }
+
+/* Rolling roles: threader (HIC with Mass Entanglers), battleship and hauler rollers, and the fleet's comp */
+.rolling-entangled { color: var(--data-good); font-weight: bold; }
+.rolling-role { display: inline-block; padding: 0 4px; margin-left: 2px; border-radius: 3px; font-size: 10px; line-height: 14px; vertical-align: 1px; border: 1px solid currentColor; }
+.rolling-role-threader { color: var(--data-good); }
+.rolling-role-battleship { color: var(--data-info); }
+.rolling-role-hauler { color: var(--data-warn); }
+.rolling-comp { margin: 4px 0; }
+#rolling-hud .rolling-hud-mode.entangled { background: var(--data-good); color: #111; }
+#rolling-hud td.rolling-hud-n { width: 14px; color: inherit; opacity: .7; }

@@ -31,8 +31,8 @@ describe('Pathfinding', () => {
 });
 
 describe('Route to profile', () => {
-	it('System to blue loot', () => { assert.deepEqual( [ sid('Amygnon'), sid("Intaki"), sid("Agoze"), sid("Ostingele"), sid("Harroule"), sid("MHC-R3"), sid("2X-PQG") ], guidance.findShortestPath(appData.map.shortest, sid('Amygnon'), guidance_profiles.blueLootSystems)); });
-	it('System to red loot', () => { assert.deepEqual( [ sid('Amygnon'), sid('Intaki'), sid('Agoze'), sid('Ostingele'), sid('Pelille') ], guidance.findShortestPath(appData.map.shortest, sid('Amygnon'), guidance_profiles.redLootSystems)); });
+	it('System to blue loot', () => { assert.deepEqual( [ sid('Amygnon'), sid('Jufvitte'), sid('Renyn'), sid('Pakhshi'), sid('Tar') ], guidance.findShortestPath(appData.map.shortest, sid('Amygnon'), guidance_profiles.blueLootSystems)); });
+	it('System to red loot', () => { assert.deepEqual( [ sid('Amygnon'), sid('Jufvitte'), sid('Renyn') ], guidance.findShortestPath(appData.map.shortest, sid('Amygnon'), guidance_profiles.redLootSystems)); });
 });
 
 describe('Conditional gates', () => {

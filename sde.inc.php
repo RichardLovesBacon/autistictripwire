@@ -33,6 +33,18 @@ function tp_sde_rows($file) {
 	gzclose($h);
 }
 
+/**
+ * The rows of a table with each row's own ID in _key. CCP's JSONL used to
+ * key every row by _key; the current export names it (typeID, groupID,
+ * solarSystemID...), so take whichever the row has.
+ */
+function tp_sde_keyed($file, $idField) {
+	foreach (tp_sde_rows($file) as $r) {
+		if (!isset($r['_key']) && isset($r[$idField])) $r['_key'] = $r[$idField];
+		yield $r;
+	}
+}
+
 /** The English name of a row, whichever shape it has. */
 function tp_sde_name($row) {
 	if (!isset($row['name'])) return null;
@@ -53,15 +65,18 @@ function tp_sde_build($dir) {
 	foreach (explode(',', TP_SDE_TABLES) as $t) if (!$file($t)) return 'missing table ' . $t;
 
 	// Wormhole class: the system's own, else its constellation's, else its region's.
-	$regionClass = $regions = array();
-	foreach (tp_sde_rows($file('mapRegions')) as $r) {
+	// Faction the same way: the current export puts it on the constellation or region only.
+	$regionClass = $regions = $regionFaction = $constFaction = array();
+	foreach (tp_sde_keyed($file('mapRegions'), 'regionID') as $r) {
 		if (!isset($r['_key'])) continue;
 		$regions[(int) $r['_key']] = array('name' => tp_sde_name($r));
 		if (isset($r['wormholeClassID'])) $regionClass[(int) $r['_key']] = (int) $r['wormholeClassID'];
+		if (!empty($r['factionID'])) $regionFaction[(int) $r['_key']] = (int) $r['factionID'];
 	}
 	$constClass = array();
-	foreach (tp_sde_rows($file('mapConstellations')) as $r) {
+	foreach (tp_sde_keyed($file('mapConstellations'), 'constellationID') as $r) {
 		if (isset($r['_key'], $r['wormholeClassID'])) $constClass[(int) $r['_key']] = (int) $r['wormholeClassID'];
+		if (isset($r['_key']) && !empty($r['factionID'])) $constFaction[(int) $r['_key']] = (int) $r['factionID'];
 	}
 
 	// Secondary suns are the wormhole effects; their type names come from the types table below.
@@ -71,24 +86,24 @@ function tp_sde_build($dir) {
 	}
 
 	$shipGroups = array();
-	foreach (tp_sde_rows($file('groups')) as $r) {
+	foreach (tp_sde_keyed($file('groups'), 'groupID') as $r) {
 		if (isset($r['_key'], $r['categoryID']) && (int) $r['categoryID'] === TP_SDE_SHIP_CATEGORY) $shipGroups[(int) $r['_key']] = true;
 	}
 	$wantNames = array_flip($sunType);
 	$typeNames = $mass = array();
-	foreach (tp_sde_rows($file('types')) as $r) {
+	foreach (tp_sde_keyed($file('types'), 'typeID') as $r) {
 		if (!isset($r['_key'])) continue;
 		$id = (int) $r['_key'];
 		if (isset($wantNames[$id])) $typeNames[$id] = tp_sde_name($r);
 		if (isset($r['groupID']) && isset($shipGroups[(int) $r['groupID']])) {
 			$m = isset($r['mass']) ? (float) $r['mass'] : null;
-			$mass[$id] = array('typeName' => tp_sde_name($r), 'mass' => $m !== null && $m == floor($m) && $m < PHP_INT_MAX ? (int) $m : $m);
+			$mass[$id] = array('typeName' => tp_sde_name($r), 'mass' => $m !== null && $m == floor($m) && $m < PHP_INT_MAX ? (int) $m : $m, 'groupID' => (int) $r['groupID']);
 		}
 	}
 	ksort($mass);
 
 	$systems = array();
-	foreach (tp_sde_rows($file('mapSolarSystems')) as $r) {
+	foreach (tp_sde_keyed($file('mapSolarSystems'), 'solarSystemID') as $r) {
 		if (!isset($r['_key'], $r['regionID'])) continue;
 		$id = (int) $r['_key'];
 		$regionID = (int) $r['regionID'];
@@ -100,6 +115,8 @@ function tp_sde_build($dir) {
 			'regionID' => $regionID,
 		);
 		if (!empty($r['factionID'])) $s['factionID'] = (int) $r['factionID'];
+		elseif (isset($constFaction[$constID])) $s['factionID'] = $constFaction[$constID];
+		elseif (isset($regionFaction[$regionID])) $s['factionID'] = $regionFaction[$regionID];
 		if ($regionID > 11000000) {
 			$class = isset($r['wormholeClassID']) ? (int) $r['wormholeClassID']
 				: (isset($constClass[$constID]) ? $constClass[$constID] : (isset($regionClass[$regionID]) ? $regionClass[$regionID] : null));
@@ -113,7 +130,7 @@ function tp_sde_build($dir) {
 	// Stargate map, keyed by systemID - 30000000 as the route finder expects.
 	$gateSystem = $jumps = array();
 	$gates = array();
-	foreach (tp_sde_rows($file('mapStargates')) as $r) {
+	foreach (tp_sde_keyed($file('mapStargates'), 'stargateID') as $r) {
 		if (!isset($r['_key'], $r['solarSystemID'])) continue;
 		$gateSystem[(int) $r['_key']] = (int) $r['solarSystemID'];
 		if (isset($r['destination']['solarSystemID'])) $gates[] = array((int) $r['solarSystemID'], (int) $r['destination']['solarSystemID']);
@@ -129,7 +146,7 @@ function tp_sde_build($dir) {
 	unset($j);
 
 	$factions = array();
-	foreach (tp_sde_rows($file('factions')) as $r) {
+	foreach (tp_sde_keyed($file('factions'), 'factionID') as $r) {
 		if (isset($r['_key'])) $factions[(int) $r['_key']] = array('name' => tp_sde_name($r));
 	}
 	ksort($regions);
