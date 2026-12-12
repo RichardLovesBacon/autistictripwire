@@ -50,7 +50,7 @@ tripwire.addSig = function(add, option, disabled) {
 		const leadsToText = sigInfo.leadsTo ? sigInfo.leadsTo : 
 			add.signatureID && add.signatureID.length && add.signatureID[0] != '?' ? returnLinkText
 			: '';	
-		const lifeClass = (wormhole.life || '').replace('<', 'eol-');
+		const lifeClass = (wormhole.life || '').replace(/</g, 'eol-');
 
         var row = "<tr data-id='"+add.id+"' class='sig-wormhole' data-scan-group='"+_.escape(add.scan_group) + "' data-tooltip='' "+ (disabled ? 'disabled="disabled"' : '') +">"
             + "<td class='"+ options.signatures.alignment.sigID +"'>"+formatSignatureID(add.signatureID)+"</td>"
