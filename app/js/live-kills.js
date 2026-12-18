@@ -20,6 +20,9 @@ tripwire.liveKills = (function() {
 	"use strict";
 	var WINDOW = 3600, POLL_MS = 20 * 1000, HIDDEN_MS = 60 * 1000, DOWN_MS = 2 * 60 * 1000;
 	var HOT = 10 * 60, WARM = 30 * 60, ALERT_AGE = 15 * 60, FLASH_MS = 15 * 1000;
+	// A kill alert stays up for an hour (click it to close it); only the newest few stay on screen
+	var ALERT_MS = 60 * 60 * 1000, MAX_ALERTS = 5;
+	var alerts = [];
 	var ZKILL = "https://zkillboard.com";
 	var kills = [], live = false, offset = 0, seen = null, timer = null, busy = false;
 	var flashUntil = {}, flashTimer = null;	// systemID -> {until: ms when its flash stops, ours}
@@ -154,7 +157,13 @@ tripwire.liveKills = (function() {
 	function announce(list) {
 		if (!list.length || !opts().alerts) { return; }
 		var text = alertText(list, nameOf, hullOf);
-		if (typeof Notify !== "undefined") { Notify.trigger(esc(text), "red", 15000); }
+		if (typeof Notify !== "undefined") {
+			var box = Notify.trigger(esc(text) + "<div class='kill-alert-time'>" + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " \u00B7 click to close</div>", "red", ALERT_MS);
+			if (box) {
+				alerts.push(box);
+				while (alerts.length > MAX_ALERTS) { var old = alerts.shift(); try { old.close(); } catch (e) { /* already closed */ } }
+			}
+		}
 		if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
 			try { new Notification("Tripwire", { body: text, tag: "tripwire-kill" }); } catch (e) { /* some browsers only allow it from a service worker */ }
 		}

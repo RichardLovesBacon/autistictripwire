@@ -86,3 +86,4 @@
 /* Hover tooltips never take the mouse (global-hooks.js Tooltips): when jBox
    has to place one over its own button, clicks still reach the button. */
 .jBox-wrapper.tw-hover-tooltip, .jBox-wrapper.tw-hover-tooltip * { pointer-events: none !important; }
+.jBox-Notice .kill-alert-time { margin-top: 3px; font-size: 0.85em; opacity: 0.8; }
