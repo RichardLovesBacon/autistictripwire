@@ -331,6 +331,7 @@ change anything, run `docker compose up -d` so the containers pick it up.
 | `LOCAL_PORT` | Port for quick checks on the computer itself | `8080` |
 | `KILLFEED_KEEP_HOURS` | Hours of live kills kept for the map and Route panel | `24` |
 | `SDE_AUTO_REFRESH` | Daily universe data refresh from CCP | `true` |
+| `INTEL_NOMADS` | Alliance or corp IDs (comma-separated) of nomad / hunting groups, which count for less when structure intel guesses who lives in a hole. Setting it replaces the default | WiNGSPAN (`99006319,98330748`) |
 
 Turn an `ENABLE_..._SCOPE(S)` switch on only once the EVE application has the
 matching scopes (step 4). Otherwise EVE refuses every **Add character**.
@@ -440,7 +441,15 @@ show.
 Each fit read, and each member's Higgs and jumping-hot settings, are shared
 with the mask they have open, so a fleet boss on another account plans their
 ship correctly. The fits are kept in the `character_fits` table, which the
-`migrate` step creates.
+`migrate` step creates. Its `entanglers` column comes from a later update and
+is added the same way on the next start.
+
+The fit read also counts Zero-Point Mass Entanglers, so a HIC fitted with them
+is planned as the **threader**: kept out of the waves until the hole is
+critical, then sent out with the entanglers on and home with them off so the
+hole closes on its return. Ship roles (battleship, hauler, threader) come
+from the ship groups in the universe data, so they need the daily universe
+data refresh working (see [Universe data updates](#universe-data-updates)).
 
 ## Layout and look
 
@@ -457,7 +466,8 @@ is replaced once by the new default.
 The `killfeed` container reads zKillboard's live kill stream into the
 database for the chain map's ☠ kill counts, alerts and new-kill flash (green
 for the mask's own kills, red for others) and the Route panel's camp
-check (details in the [README](README.md#live-kill-feed)). It starts with the
+check. A kill in the chain also pops a red alert that stays up for an hour or
+until it's clicked (details in the [README](README.md#live-kill-feed)). It starts with the
 stack; there is nothing to configure. It keeps 24 hours of kills; set
 `KILLFEED_KEEP_HOURS` in `.env` to change that. Check it with
 `docker compose logs killfeed`: every 10 minutes it
@@ -472,6 +482,13 @@ from public data, so there's nothing to set up (details in the
 [README](README.md#where-the-intel-comes-from)). The `cron` container
 refreshes the list of running wars every hour. Check it with
 `docker compose logs cron | grep wars`.
+
+When a structure's owner looks like a holding corp, Intel guesses who really
+lives there from the system's killmails, the corp's CEO history and where the
+active groups' kills are. Known nomad groups count for less. WiNGSPAN is
+listed by default; set `INTEL_NOMADS` in `.env` to list others (see
+[Settings in .env](#settings-in-env)). Each structure lookup makes a few
+extra cached calls to ESI and zKillboard for this.
 
 ## Universe data updates
 
@@ -492,6 +509,10 @@ docker compose exec -u www-data cron php sde.cron.php --dry-run --force
 
 To stop the updates, set `SDE_AUTO_REFRESH=false` in `.env` and run
 `docker compose up -d`.
+
+If the log said `build looks wrong (only 0 systems)` on every run before
+December 2026, that was CCP changing their export format. Tripwire reads both
+formats now, and the first run after updating fills in what was missed.
 
 ## Security
 

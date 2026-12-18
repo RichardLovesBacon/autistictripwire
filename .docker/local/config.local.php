@@ -26,6 +26,9 @@ define('ENABLE_FLEET_SCOPES', filter_var(tripwire_env('ENABLE_FLEET_SCOPES', 'fa
 define('ENABLE_ASSET_SCOPE', filter_var(tripwire_env('ENABLE_ASSET_SCOPE', 'false'), FILTER_VALIDATE_BOOLEAN));
 // Daily universe data refresh from CCP's Static Data Export (sde.cron.php)
 define('SDE_AUTO_REFRESH', filter_var(tripwire_env('SDE_AUTO_REFRESH', 'true'), FILTER_VALIDATE_BOOLEAN));
+// Known nomad / roaming hunter groups (alliance or corp IDs, comma-separated) for structure intel.
+// Empty keeps the default in intel.inc.php (WiNGSPAN Delivery Network and its corp).
+if (tripwire_env('INTEL_NOMADS', '') !== '') define('TP_INTEL_NOMADS', tripwire_env('INTEL_NOMADS', ''));
 define('ENABLE_ANALYTICS', false);
 define('ENABLE_DONATIONS', false);
 
