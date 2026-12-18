@@ -302,6 +302,9 @@ $system = $_REQUEST['system'] ?? '';
 					<span>|</span>
 					<i id="hot-jump" data-icon="prop-mod" data-tooltip="Jumping hot (prop on) for every linked character. Set it per character on the Tracking cards."></i>
 					<i id="higgs-jump" data-icon="anchor" data-tooltip="Higgs Anchor fitted on every linked character. Set it per character on the Tracking cards."></i>
+					<span>|</span>
+					<i id="chain-undo" data-icon="undo" class="disabled" data-tooltip="Undo last signature change (same as the Signatures pane's undo, Ctrl-Z)"></i>
+					<i id="chain-redo" data-icon="redo" class="disabled" data-tooltip="Redo what was undone (Ctrl-Y)"></i>
 					<div style="float: right;">
 						<button id="chain-zoom-reset" class="hidden">Reset Zoom</button>
 						<!-- <i class="tutorial" data-tooltip="Show tutorial for this section">?</i> -->

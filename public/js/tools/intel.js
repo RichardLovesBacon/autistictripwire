@@ -319,6 +319,32 @@ window.tpIntel = (function() {
 		// Owners from the system's killmails, matched to pasted structures by
 		// type, else by family: a citadel often shows up on killmails as its
 		// weapon or fighters, a POS as its guns. Newest evidence first.
+		/**
+		 * Under an owner: who likely runs it when the owner looks like a holding
+		 * corp, or when another group is tied to it (operators from intel_api.php).
+		 */
+		function operatorNote(td, corp, d) {
+			var op = corp && d.operators ? d.operators[String(corp.id)] : null;
+			if (!op || !op.candidates.length) { return; }
+			var top = op.candidates[0];
+			var isOwner = (top.kind === "corporation" && top.id === corp.id) || (op.alliance && top.kind === "alliance" && top.id === op.alliance.id);
+			if (isOwner && !op.holding) { return; }
+			var box = el("div", { className: "tp-operator" });
+			if (op.holding) {
+				box.appendChild(el("div", { className: "tp-warn", text: "Likely a holding corp", title: op.why.join(", ") }));
+			}
+			var line = el("div", {}, [el("span", { className: "tp-muted", text: "Likely run by " })]);
+			op.candidates.filter(function(c) { return c.confidence !== "low" || c === top; }).forEach(function(c, i) {
+				if (i) { line.appendChild(el("span", { className: "tp-muted", text: " or " })); }
+				line.appendChild(el("span", { className: "tp-operator-cand", title: c.reasons.join("; ") }, [
+					orgLink(c.kind, c, true),
+					el("span", { className: "tp-operator-" + c.confidence, text: " " + c.confidence + (c.nomad ? ", nomads" : "") })
+				]));
+			});
+			box.appendChild(line);
+			td.appendChild(box);
+		}
+
 		function fillOwners(d) {
 			structRows.forEach(function(r) {
 				var exact = d.owners.filter(function(o) { return o.type.id === r.s.type.id; });
@@ -327,6 +353,7 @@ window.tpIntel = (function() {
 				if (r.known) {
 					var same = cands.filter(function(o) { return r.s.corporation && o.corporation && o.corporation.id === r.s.corporation.id; })[0];
 					if (same) { r.seen.textContent = "in the paste; " + evidenceText(same, r.s.type.id); }
+					operatorNote(r.owner, r.s.corporation, d);
 					return;
 				}
 				if (!cands.length) {
@@ -337,6 +364,7 @@ window.tpIntel = (function() {
 				}
 				var best = cands[0];
 				ownerCell(r.owner, best.corporation, best.alliance);
+				operatorNote(r.owner, best.corporation, d);
 				r.seen.textContent = "";
 				r.seen.appendChild(mailLink(best, evidenceText(best, r.s.type.id)));
 				// The newest sighting is its death: what's on scan now may be a newer one, or someone else's.
@@ -386,7 +414,8 @@ window.tpIntel = (function() {
 				structRows.forEach(function(r) { if (!r.known) { r.owner.textContent = "?"; } });
 				return Promise.resolve();
 			}
-			return T.json("intel_api.php?action=structures&system=" + data.system.id).then(function(d) {
+			var pastedOwners = structRows.filter(function(r) { return r.s.corporation; }).map(function(r) { return r.s.corporation.id; });
+			return T.json("intel_api.php?action=structures&system=" + data.system.id + (pastedOwners.length ? "&owners=" + pastedOwners.join(",") : "")).then(function(d) {
 				if (mine !== run) { return; }
 				fillOwners(d);
 				showResidents(d);

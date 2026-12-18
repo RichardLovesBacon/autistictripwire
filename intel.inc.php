@@ -724,7 +724,10 @@ function tp_intel_structures(array $lines, array $resolved, array $typeInfo) {
  *              (citadels, POS guns, deployables) that shot at someone
  *              ('shot') or died ('lost'), per type and owning corp;
  *   residents: the alliances (or corps, when they have none) on kills and
- *              losses there, most active first.
+ *              losses there, most active first, with the number of days
+ *              they were seen (days) and, per structure-owning corp, how
+ *              many of their kills that corp's structure shot on too
+ *              (withStructure: corpID => kills).
  * Returns array('sightings' => [...], 'residents' => [...], 'sample' => {mails, from, to}).
  */
 function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
@@ -749,9 +752,10 @@ function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
 	};
 	$count = function($o, $field, $t) use (&$residents) {
 		$key = $o[0] . ':' . $o[1];
-		if (!isset($residents[$key])) $residents[$key] = array('kind' => $o[0], 'id' => $o[1], 'kills' => 0, 'losses' => 0, 'last' => $t);
+		if (!isset($residents[$key])) $residents[$key] = array('kind' => $o[0], 'id' => $o[1], 'kills' => 0, 'losses' => 0, 'last' => $t, 'dayset' => array(), 'withStructure' => array());
 		$residents[$key][$field]++;
 		if ($t > $residents[$key]['last']) $residents[$key]['last'] = $t;
+		if ($t) $residents[$key]['dayset'][gmdate('Y-m-d', $t)] = true;
 	};
 	foreach ($mails as $kmID => $km) {
 		if (!isset($km['victim'], $km['attackers']) || !is_array($km['attackers'])) continue;
@@ -769,6 +773,12 @@ function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
 
 		$seenShooter = array();
 		$seenOrg = array();
+		// Player-owned things with no pilot on the attackers (a citadel, POS guns): their owners
+		$structCorps = array();
+		foreach ($km['attackers'] as $a) {
+			$aCorp = isset($a['corporation_id']) ? (int) $a['corporation_id'] : 0;
+			if (empty($a['character_id']) && $aCorp && !tp_intel_npc_corp($aCorp) && !empty($a['ship_type_id'])) $structCorps[$aCorp] = true;
+		}
 		foreach ($km['attackers'] as $a) {
 			$aCorp = isset($a['corporation_id']) ? (int) $a['corporation_id'] : 0;
 			if (empty($a['character_id'])) {
@@ -782,11 +792,18 @@ function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
 				if (isset($seenOrg[$key])) continue;
 				$seenOrg[$key] = true;
 				$count($o, 'kills', $t);
+				foreach ($structCorps as $sc => $_) {
+					$ws = &$residents[$key]['withStructure'];
+					$ws[$sc] = (isset($ws[$sc]) ? $ws[$sc] : 0) + 1;
+					unset($ws);
+				}
 			}
 		}
 	}
 	$sightings = array_values($sightings);
 	usort($sightings, function($a, $b) { return $b['last'] - $a['last']; });
+	foreach ($residents as &$r) { $r['days'] = count($r['dayset']); unset($r['dayset']); }
+	unset($r);
 	$residents = array_values($residents);
 	usort($residents, function($a, $b) {
 		$d = ($b['kills'] + $b['losses']) - ($a['kills'] + $a['losses']);
@@ -797,6 +814,97 @@ function tp_intel_system_evidence(array $mails, $maxResidents = 10) {
 		'residents' => array_slice($residents, 0, $maxResidents),
 		'sample' => array('mails' => count($mails), 'from' => $from, 'to' => $to),
 	);
+}
+
+// Known nomad and roaming hunter groups (alliance or corp IDs): seen killing in
+// a hole, but not the people living there. WiNGSPAN Delivery Network and its
+// corp by default; set TP_INTEL_NOMADS in config.php to a comma-separated list.
+if (!defined('TP_INTEL_NOMADS')) define('TP_INTEL_NOMADS', '99006319,98330748');
+
+/** The TP_INTEL_NOMADS IDs as a set. */
+function tp_intel_nomads() {
+	$out = array();
+	foreach (explode(',', (string) TP_INTEL_NOMADS) as $id) if ((int) trim($id) > 0) $out[(int) trim($id)] = true;
+	return $out;
+}
+
+/**
+ * Where a group's recent kills were (zKillboard kills, full ESI shape):
+ * array('share' => fraction in $systemID, 'systems' => distinct systems, 'kills' => n).
+ */
+function tp_intel_roaming(array $kills, $systemID) {
+	$systems = array();
+	$here = 0;
+	foreach ($kills as $km) {
+		if (empty($km['solar_system_id'])) continue;
+		$systems[(int) $km['solar_system_id']] = true;
+		if ((int) $km['solar_system_id'] === (int) $systemID) $here++;
+	}
+	$n = array_sum(array_map(function($km) { return empty($km['solar_system_id']) ? 0 : 1; }, $kills));
+	return array('share' => $n ? $here / $n : 0, 'systems' => count($systems), 'kills' => $n);
+}
+
+/**
+ * Who most likely runs a structure whose owner corp may be a holding corp
+ * (a corp of a handful of alts, up to 10, set up only to own structures).
+ *   $owner:     array('id', 'alliance' => id|null, 'members' => n|null,
+ *               'ceoCorps' => [corp IDs the CEO was in], 'ceoAlliances' => [their alliance IDs])
+ *   $residents: tp_intel_system_evidence() residents, each optionally with
+ *               'roam' => tp_intel_roaming() of their recent kills
+ *   $nomads:    tp_intel_nomads()
+ * Returns array('holding' => bool, 'why' => [..], 'candidates' => [{kind, id,
+ * score, confidence: high|medium|low, nomad, reasons: [..]}], best first).
+ * Signals, strongest first: the owner corp sits in the group's alliance; the
+ * holding corp's CEO came from the group; the group's pilots fight on the
+ * same killmails as the structure; they kill here often, on many days, and
+ * most of their kills are here. Known nomads and wide roamers count for less.
+ */
+function tp_intel_operator(array $owner, array $residents, array $nomads = array()) {
+	$oid = (int) $owner['id'];
+	$oAlliance = !empty($owner['alliance']) ? (int) $owner['alliance'] : 0;
+	$members = isset($owner['members']) ? $owner['members'] : null;
+	$ceoCorps = array_flip(array_map('intval', isset($owner['ceoCorps']) ? $owner['ceoCorps'] : array()));
+	$ceoAlliances = array_flip(array_map('intval', isset($owner['ceoAlliances']) ? $owner['ceoAlliances'] : array()));
+
+	// Is the owner itself the one active here?
+	$ownActivity = 0;
+	foreach ($residents as $r) {
+		if (($r['kind'] === 'corporation' && (int) $r['id'] === $oid) || ($oAlliance && $r['kind'] === 'alliance' && (int) $r['id'] === $oAlliance)) $ownActivity += $r['kills'] + $r['losses'];
+	}
+	$why = array();
+	if ($members !== null && $members <= 10) $why[] = $members . ($members === 1 ? ' member' : ' members');
+	if (!$ownActivity) $why[] = 'none of its pilots on kills or losses here';
+	$holding = $members !== null && $members <= 10 && !$ownActivity;
+
+	$out = array();
+	foreach ($residents as $r) {
+		$id = (int) $r['id'];
+		$isOwner = ($r['kind'] === 'corporation' && $id === $oid) || ($oAlliance && $r['kind'] === 'alliance' && $id === $oAlliance);
+		$score = 0;
+		$reasons = array();
+		if ($isOwner) { $score += 100; $reasons[] = $r['kind'] === 'alliance' ? 'the owner corp is in this alliance' : 'the owner corp itself'; }
+		if (($r['kind'] === 'corporation' && isset($ceoCorps[$id])) || ($r['kind'] === 'alliance' && isset($ceoAlliances[$id]))) {
+			$score += 45; $reasons[] = "the owner corp's CEO was in it";
+		}
+		$with = isset($r['withStructure'][$oid]) ? (int) $r['withStructure'][$oid] : 0;
+		if ($with) { $score += min(45, 15 * $with); $reasons[] = 'fought alongside the structure on ' . $with . ($with === 1 ? ' kill' : ' kills'); }
+		$days = isset($r['days']) ? (int) $r['days'] : 0;
+		if ($r['kills']) { $score += min(20, $r['kills']); $reasons[] = $r['kills'] . ($r['kills'] === 1 ? ' kill' : ' kills') . ' here on ' . $days . ($days === 1 ? ' day' : ' days'); }
+		$score += 3 * min(10, $days);
+		$roam = isset($r['roam']) ? $r['roam'] : null;
+		if ($roam && $roam['kills'] >= 10) {
+			$pct = (int) round(100 * $roam['share']);
+			if ($roam['share'] >= 0.3) { $score += 15; $reasons[] = $pct . '% of their recent kills are here'; }
+			elseif ($roam['share'] < 0.1 && $roam['systems'] >= 15) { $score *= 0.5; $reasons[] = 'roams: ' . $pct . '% of their recent kills here, across ' . $roam['systems'] . ' systems'; }
+		}
+		$nomad = isset($nomads[$id]);
+		if ($nomad && !$isOwner) { $score *= 0.3; $reasons[] = 'a known nomad / hunting group'; }
+		if ($score <= 0) continue;
+		$out[] = array('kind' => $r['kind'], 'id' => $id, 'name' => isset($r['name']) ? $r['name'] : '', 'score' => (int) round($score),
+			'confidence' => $score >= 80 ? 'high' : ($score >= 40 ? 'medium' : 'low'), 'nomad' => $nomad, 'reasons' => $reasons);
+	}
+	usort($out, function($a, $b) { return $b['score'] - $a['score']; });
+	return array('holding' => $holding, 'why' => $why, 'candidates' => array_slice($out, 0, 3));
 }
 
 /**

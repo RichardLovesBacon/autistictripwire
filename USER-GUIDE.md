@@ -89,6 +89,15 @@ details.
 
 Right-click a system for more, including **Mass** and clearing intel.
 
+- **Undo / redo on the map:** the map's toolbar has the same undo and redo
+  buttons as the Signatures panel (Ctrl-Z / Ctrl-Y work too), so you can take
+  back a change you made from the map without going to the list.
+- **Class hotkeys:** click a hole on the map whose system isn't known yet (a
+  new signature, or one that only says where it leads). It gets a dashed
+  outline. Then press **1** to **6** for Class 1 to 6, **Q** for high-sec,
+  **W** for low-sec or **E** for null-sec, and the hole is marked as leading
+  there. Esc or a click elsewhere lets go. Undo takes it back.
+
 ## Intel
 
 Paste anything EVE lets you copy into Intel:
@@ -125,6 +134,22 @@ What you get:
   otherwise from recent killmails in the system. Set the **System** box when
   the paste is from somewhere other than where your scout or you are viewing.
   The groups active in that system on killmails are listed too.
+- **Likely run by:** groups often own their structures through a holding
+  corp, a few alts that exist only to own them. When the owner looks like one
+  (10 members or fewer, and none of them on kills or losses there), or another
+  group is tied to the structure, the owner gets a **Likely run by** line with
+  the best guesses and how sure it is (high, medium, low). Hover for why. What
+  counts, strongest first:
+  - the owner corp sits in the group's alliance;
+  - the holding corp's CEO used to be in the group;
+  - the group's pilots got kills the structure shot on too;
+  - they kill there often, on many days, and most of their kills are there.
+
+  Known nomad and hunting groups (WiNGSPAN by default) and groups whose kills
+  are spread over many systems count for much less, because killing in a
+  hole isn't living there.
+
+  ![A structure owned by a holding corp: "Likely a holding corp", likely run by Deep Reef (medium)](docs/screenshots/guide/structure-operator.png)
 - **Corps and alliances** in the paste are listed. Click one, or paste its
   name on its own, for its card:
   - members, CEO or executor, founding date, and danger;
