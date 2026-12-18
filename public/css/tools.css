@@ -73,3 +73,10 @@ select { background: var(--panel); color: var(--text); border: 1px solid var(--l
 .tp-card-close { position: absolute; top: 4px; right: 4px; padding: 0 8px; background: none; color: var(--muted); font-size: 16px; }
 .tp-card-close:hover { color: var(--text); }
 .tp-intel-orgs { margin: 0 0 8px; line-height: 22px; }
+
+/* Structures: who likely runs a holding corp's structure */
+.tp-operator { margin-top: 3px; font-size: 0.92em; }
+.tp-operator-cand { white-space: nowrap; }
+.tp-operator-high { color: var(--data-good, #6c6); font-weight: bold; }
+.tp-operator-medium { color: var(--data-warn, #db3); }
+.tp-operator-low { color: var(--n-500, #999); }
