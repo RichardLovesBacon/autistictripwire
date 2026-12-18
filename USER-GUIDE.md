@@ -98,6 +98,8 @@ Right-click a system for more, including **Mass** and clearing intel.
   **W** for low-sec or **E** for null-sec, and the hole is marked as leading
   there. Esc or a click elsewhere lets go. Undo takes it back.
 
+  ![A new hole picked on the map, waiting for a class key; undo and redo in the map toolbar](docs/screenshots/guide/chain-hotkeys.png)
+
 ## Intel
 
 Paste anything EVE lets you copy into Intel:
