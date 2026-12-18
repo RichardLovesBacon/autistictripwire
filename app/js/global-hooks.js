@@ -294,7 +294,7 @@ var Notify = new function() {
 		var stick = typeof(stick) !== "undefined" ? stick : 10000;
 		var id = typeof(id) !== "undefined" ? id : null;
 
-		new jBox("Notice", {
+		return new jBox("Notice", {
 			id: id,
 			content: content,
 			offset: {y: 35},
