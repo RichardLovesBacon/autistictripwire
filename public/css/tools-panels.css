@@ -75,3 +75,10 @@
 .gridWidget .tp-tool .tp-card-close { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: none; border: 0; color: var(--n-600); font-size: 14px; }
 .gridWidget .tp-tool .tp-card-close:hover { color: var(--n-880); }
 .gridWidget .tp-intel-orgs { margin: 0 0 8px; line-height: 22px; }
+
+/* Structures: who likely runs a holding corp's structure */
+.gridWidget .tp-operator { margin-top: 3px; }
+.gridWidget .tp-operator-cand { white-space: nowrap; }
+.gridWidget .tp-operator-high { color: var(--data-good); font-weight: bold; }
+.gridWidget .tp-operator-medium { color: var(--data-warn); }
+.gridWidget .tp-operator-low { color: var(--n-500); }
