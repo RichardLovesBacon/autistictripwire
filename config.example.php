@@ -15,6 +15,8 @@ define('EVE_DUMP', 'eve_dump');
 // Rebuild the universe data in public/js/combine.js from EVE's Static Data
 // Export once a day (sde.cron.php). On by default; false keeps the shipped file.
 // define('SDE_AUTO_REFRESH', false);
+// Known nomad / roaming hunter groups for structure intel (alliance or corp IDs). Default: WiNGSPAN.
+// define('TP_INTEL_NOMADS', '99006319,98330748');
 
 // Enable Tripwire API?
 define('TRIPWIRE_API', true);
