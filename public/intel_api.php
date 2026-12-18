@@ -130,8 +130,64 @@ if ($action === 'structures') {
 	$residents = array_map(function($x) use ($names) {
 		return $x + array('name' => isset($names[$x['id']]) ? $names[$x['id']] : '');
 	}, $ev['residents']);
+
+	// Who likely runs each structure-owning corp's structures here: the owner
+	// may be a holding corp. Owners from the paste (owners=corpID,...) first,
+	// then structure owners on the killmails; at most three.
+	@set_time_limit(90);
+	$ownerIDs = array();
+	foreach (explode(',', isset($_GET['owners']) ? (string) $_GET['owners'] : '') as $o) if ((int) $o > 0 && !tp_intel_npc_corp((int) $o)) $ownerIDs[(int) $o] = true;
+	// Structures still shooting before ones only seen dying
+	$live = array_filter($ev['sightings'], function($s) { return $s['shot'] > 0; });
+	$dead = array_filter($ev['sightings'], function($s) { return $s['shot'] === 0; });
+	foreach (array_merge($live, $dead) as $s) {
+		$ti = isset($typeInfo[$s['typeID']]) ? $typeInfo[$s['typeID']] : null;
+		if ($ti && tp_intel_structure_family($ti)) $ownerIDs[(int) $s['corporationID']] = true;
+	}
+	$ownerIDs = array_slice(array_keys($ownerIDs), 0, 3);
+	$roam = array();	// "kind:id" => tp_intel_roaming(), for the most active groups only (one zKillboard call each)
+	foreach (array_slice($ev['residents'], 0, 3) as $x) {
+		if (!$x['kills']) continue;
+		$k = tp_zkill('/kills/' . ($x['kind'] === 'alliance' ? 'allianceID' : 'corporationID') . '/' . $x['id'] . '/', 3600);
+		if ($k['json'] !== null) $roam[$x['kind'] . ':' . $x['id']] = tp_intel_roaming(tp_zkill_mails($k['json'], 100), $sid);
+	}
+	$withRoam = array_map(function($x) use ($roam) { $k = $x['kind'] . ':' . $x['id']; return isset($roam[$k]) ? $x + array('roam' => $roam[$k]) : $x; }, $residents);
+	$operators = array();
+	$moreNames = array();
+	foreach ($ownerIDs as $oid) {
+		$c = tp_esi('GET', '/corporations/' . $oid . '/', null, 86400);
+		if (!is_array($c['json'])) continue;
+		$owner = array('id' => $oid, 'alliance' => isset($c['json']['alliance_id']) ? (int) $c['json']['alliance_id'] : null,
+			'members' => isset($c['json']['member_count']) ? (int) $c['json']['member_count'] : null, 'ceoCorps' => array(), 'ceoAlliances' => array());
+		$ceo = isset($c['json']['ceo_id']) ? (int) $c['json']['ceo_id'] : 0;
+		if ($ceo) {
+			// The corps the CEO was in before (newest first) and the alliances they are in now
+			$h = tp_esi('GET', '/characters/' . $ceo . '/corporationhistory/', null, 86400);
+			foreach (is_array($h['json']) ? $h['json'] : array() as $row) {
+				$hc = isset($row['corporation_id']) ? (int) $row['corporation_id'] : 0;
+				if (!$hc || $hc === $oid || tp_intel_npc_corp($hc) || in_array($hc, $owner['ceoCorps'], true)) continue;
+				$owner['ceoCorps'][] = $hc;
+				if (count($owner['ceoCorps']) >= 5) break;
+			}
+			foreach ($owner['ceoCorps'] as $hc) {
+				$hi = tp_esi('GET', '/corporations/' . $hc . '/', null, 86400);
+				if (is_array($hi['json']) && !empty($hi['json']['alliance_id'])) $owner['ceoAlliances'][] = (int) $hi['json']['alliance_id'];
+			}
+		}
+		$op = tp_intel_operator($owner, $withRoam, tp_intel_nomads());
+		$op['members'] = $owner['members'];
+		$op['alliance'] = $owner['alliance'];
+		if ($owner['alliance']) $moreNames[] = $owner['alliance'];
+		$operators[(string) $oid] = $op;
+	}
+	if ($moreNames) {
+		$an = tp_esi_names($moreNames);
+		foreach ($operators as &$op) if ($op['alliance']) $op['alliance'] = array('id' => $op['alliance'], 'name' => isset($an[$op['alliance']]) ? $an[$op['alliance']] : '');
+		unset($op);
+	}
+
 	tp_json_out(array(
-		'system' => $ref($sid), 'owners' => $owners, 'residents' => $residents,
+		'system' => $ref($sid), 'owners' => $owners, 'residents' => $residents, 'operators' => $operators,
 		'sample' => $ev['sample'], 'cached' => $r['cached'],
 	));
 }

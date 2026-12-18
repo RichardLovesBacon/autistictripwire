@@ -228,6 +228,7 @@ $r0 = $ev['residents'][0];
 check($r0['kind'] === 'alliance' && $r0['id'] === 99000002 && $r0['losses'] === 2 && $r0['kills'] === 0, 'evidence: victims counted, newest first on a tie', json_encode($ev['residents']));
 $r1 = $ev['residents'][1];
 check($r1['id'] === 99000001 && $r1['kills'] === 2 && $r1['losses'] === 0 && count($ev['residents']) === 2, 'evidence: attackers once per kill, NPC-corp pilot left out', json_encode($ev['residents']));
+check($r1['days'] === 2 && $r1['withStructure'] === array(98000001 => 1) && $r0['withStructure'] === array(), 'evidence: days seen, and kills the Fortizar shot on too', json_encode($ev['residents']));
 check($ev['sample'] === array('mails' => 4, 'from' => strtotime('2026-11-01T10:00:00Z'), 'to' => strtotime('2026-11-04T10:00:00Z')), 'evidence: sample', json_encode($ev['sample']));
 check(tp_intel_system_evidence(array())['sample'] === array('mails' => 0, 'from' => null, 'to' => null), 'evidence: no mails');
 
