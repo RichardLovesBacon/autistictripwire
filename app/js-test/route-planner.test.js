@@ -232,6 +232,25 @@ describe('Route planner', () => {
 		assert.ok(es[0].jump >= 375e6);
 	});
 
+	it('leaves expired holes and stale EVE-Scout links out of routes', () => {
+		const now = Date.parse('2026-12-19T12:00:00Z');
+		const hole = { 9: { id: 9, initialID: 1, secondaryID: 2, type: 'B274', life: 'stable', mass: 'stable' } };
+		const sig = (id, sys, lifeLeft, lifeLength) => ({ id, systemID: String(sys), signatureID: 'S' + id, lifeLeft, lifeLength });
+		// both sides past their life: gone
+		assert.strictEqual(rp.maskEdges(hole, { 1: sig(1, 30000142, '2026-12-19 11:00:00', 86400), 2: sig(2, J, '2026-12-19 11:30:00', 86400) }, now).length, 0);
+		// one side re-scanned later: still there
+		assert.strictEqual(rp.maskEdges(hole, { 1: sig(1, 30000142, '2026-12-19 11:00:00', 86400), 2: sig(2, J, '2026-12-19 13:00:00', 86400) }, now).length, 2);
+		// a side that never expires (life length 0) keeps it
+		assert.strictEqual(rp.maskEdges(hole, { 1: sig(1, 30000142, '2026-12-19 11:00:00', 86400), 2: sig(2, J, '2026-12-19 11:00:00', '0') }, now).length, 2);
+		// lifeLeft is UTC: 11:59:59 UTC has passed at 12:00 UTC whatever the local time zone
+		assert.strictEqual(rp.holeExpired(sig(1, 1, '2026-12-19 11:59:59', 60), sig(2, 2, '2026-12-19 11:59:59', 60), now), true);
+		assert.strictEqual(rp.holeExpired(sig(1, 1, '2026-12-19 12:00:01', 60), sig(2, 2, '2026-12-19 12:00:01', 60), now), false);
+		assert.strictEqual(rp.expiresAt({}), Infinity);
+		const link = { id: '81', out_system_id: 30002086, in_system_id: 30005320, wh_type: 'N944', max_ship_size: 'capital', remaining_hours: 2, signature_type: 'wormhole' };
+		assert.strictEqual(rp.eveScoutEdges([Object.assign({ expires_at: '2026-12-19T11:00:00.000Z' }, link)], now).length, 0);
+		assert.strictEqual(rp.eveScoutEdges([Object.assign({ expires_at: '2026-12-19T15:00:00.000Z' }, link)], now).length, 2);
+	});
+
 	it('says why: the fastest route it avoided, and whether Thera helped', () => {
 		const saved = global.tripwire;
 		global.tripwire = { client: { wormholes: {}, signatures: {} } };
