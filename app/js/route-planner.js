@@ -81,13 +81,32 @@ var routePlanner = (function() {
 		return null;
 	}
 
-	/** The mask's wormholes as directed edges, both ways round. */
-	function maskEdges(wormholes, signatures) {
+	/**
+	 * When a signature expires, in ms: its lifeLeft (UTC "YYYY-MM-DD HH:MM:SS"),
+	 * or Infinity when it never does (lifeLength 0) or has no expiry.
+	 */
+	function expiresAt(sig) {
+		if (!sig || !sig.lifeLeft || parseInt(sig.lifeLength, 10) === 0) { return Infinity; }
+		var t = Date.parse(String(sig.lifeLeft).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(sig.lifeLeft) ? "" : "Z"));
+		return isNaN(t) ? Infinity : t;
+	}
+
+	/**
+	 * Has a mapped hole expired? Wormhole signatures stay on the map past their
+	 * life (the database only clears other signatures), so they'd still look
+	 * like a way through. The later side counts: a re-scan of either keeps it.
+	 */
+	function holeExpired(a, b, nowMs) {
+		return Math.max(expiresAt(a), expiresAt(b)) < (nowMs || Date.now());
+	}
+
+	/** The mask's wormholes as directed edges, both ways round. Expired holes are left out. */
+	function maskEdges(wormholes, signatures, nowMs) {
 		var out = [];
 		Object.keys(wormholes || {}).forEach(function(key) {
 			var wh = wormholes[key];
 			var a = signatures[wh.initialID], b = signatures[wh.secondaryID];
-			if (!a || !b) { return; }
+			if (!a || !b || holeExpired(a, b, nowMs)) { return; }
 			var sa = +a.systemID, sb = +b.systemID;
 			if (!sa || !sb || sa === sb || !systemData(sa).name || !systemData(sb).name) { return; }
 			var jump = jumpMassOf(wh.type, sa, sb);
@@ -98,11 +117,12 @@ var routePlanner = (function() {
 		return out;
 	}
 
-	/** EVE-Scout's public Thera and Turnur connections as directed edges. */
-	function eveScoutEdges(links) {
+	/** EVE-Scout's public Thera and Turnur connections as directed edges. Ones past their expires_at (an old cached copy) are left out. */
+	function eveScoutEdges(links, nowMs) {
 		var out = [];
 		(links || []).forEach(function(l) {
 			if (!l || !l.out_system_id || !l.in_system_id || (l.signature_type && l.signature_type !== "wormhole")) { return; }
+			if (l.expires_at && Date.parse(l.expires_at) < (nowMs || Date.now())) { return; }
 			var type = l.wh_type && l.wh_type !== "K162" ? l.wh_type : null;
 			var jump = (type && typeof appData !== "undefined" && appData.wormholes[type] && appData.wormholes[type].jump) || EVESCOUT_JUMP[l.max_ship_size] || null;
 			var life = l.remaining_hours < 1 ? "<1h" : (l.remaining_hours < 4 ? "critical" : "stable");
@@ -1072,8 +1092,10 @@ var routePlanner = (function() {
 		var n = eveScoutEdges(state.eveScout).length / 2;
 		var e = src.eveScout;
 		bits.push(e && !e.ok ? "EVE-Scout unavailable (" + e.error + ")" : "EVE-Scout: " + n + " Thera/Turnur connections");
-		var holes = maskEdges((tripwire.client && tripwire.client.wormholes) || {}, (tripwire.client && tripwire.client.signatures) || {}).length / 2;
-		bits.push("chain: " + holes + " holes");
+		var whs = (tripwire.client && tripwire.client.wormholes) || {}, sigs = (tripwire.client && tripwire.client.signatures) || {};
+		var holes = maskEdges(whs, sigs).length / 2;
+		var expired = Object.keys(whs).filter(function(k) { var a = sigs[whs[k].initialID], b = sigs[whs[k].secondaryID]; return a && b && holeExpired(a, b); }).length;
+		bits.push("chain: " + holes + " holes" + (expired ? " (" + expired + " expired left out)" : ""));
 		return bits.join(" · ");
 	}
 
@@ -1190,7 +1212,7 @@ var routePlanner = (function() {
 	return {
 		init: init, replan: replan,
 		// exposed for tests
-		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
+		SHIPS: SHIPS, gateGraph: gateGraph, maskEdges: maskEdges, holeExpired: holeExpired, expiresAt: expiresAt, eveScoutEdges: eveScoutEdges, buildGraph: buildGraph,
 		danger: danger, jumpCost: jumpCost, cheapest: cheapest, planStops: planStops, chooseHub: chooseHub, hubProblem: hubProblem, hubProblemText: hubProblemText, reachesKspace: reachesKspace,
 		waypoints: waypoints, recipients: recipients, pickRule: pickRule, homeSystems: homeSystems, planFleet: planFleet, fleetJobs: fleetJobs, explain: explain, scanCandidates: scanCandidates, findSystem: findSystem, securityBand: securityBand, gateCams: gateCams
 	};

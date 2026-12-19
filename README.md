@@ -235,7 +235,7 @@ Without fit detection, prop mods are counted as a 100MN (50kt), or 500MN (500kt)
 
 ### Route planner
 
-The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger:
+The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger. Holes past their life are left out: wormhole signatures stay on the map after they expire (the database only clears other signatures), so a hole counts only while at least one of its sides is within its life (`lifeLeft`, or a life length of 0 for never), and an EVE-Scout connection only until its `expires_at`. The status line says how many expired holes were left out:
 
 - **ESI kills**: ship and pod kills per system in the last hour, for the whole map in one call (cached 10 minutes).
 - **Live kill feed**: when the `killfeed` worker is running, every system on the route is read from the last hour of live kills for the shape of a camp (below), minutes old rather than ESI's hourly numbers, and the route is planned again round what was found. zKillboard is then not asked at all.

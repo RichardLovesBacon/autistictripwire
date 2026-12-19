@@ -181,6 +181,9 @@ EFT fit to see what they're worth at Jita, Amarr, Dodixie, Rens or Hek.
 
 Plan a route through gates, every hole on the mask and the public Thera and
 Turnur connections, steering round camps, smartbombers and gank spots.
+Holes whose signatures have run out their life are left out, even though they
+stay on the map until someone deletes them. If a hole is still there, re-scan
+it (paste the probe results again) and routes use it again.
 
 ![RTB in the Route panel: two pilots away from home, one ticked, each with their own route back](docs/screenshots/guide/route-rtb.png)
 
