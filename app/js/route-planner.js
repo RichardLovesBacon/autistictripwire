@@ -92,9 +92,10 @@ var routePlanner = (function() {
 	}
 
 	/**
-	 * Has a mapped hole expired? Wormhole signatures stay on the map past their
-	 * life (the database only clears other signatures), so they'd still look
-	 * like a way through. The later side counts: a re-scan of either keeps it.
+	 * Has a mapped hole expired? The database deletes it within about a minute
+	 * (the wormholeClean event), but until the map refreshes, or if the event
+	 * scheduler is off, it would still look like a way through. The later side
+	 * counts: a re-scan of either keeps it.
 	 */
 	function holeExpired(a, b, nowMs) {
 		return Math.max(expiresAt(a), expiresAt(b)) < (nowMs || Date.now());
