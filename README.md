@@ -111,6 +111,10 @@ The dropdown under the header portrait has a card for each linked character. Its
 
 Everything the chain map knows about a system goes into one small **status tag** on the node's top-left corner, just outside the box, clear of the system's class, name and icons (`app/js/node-status.js`). Each item is a segment with a glyph and a count, coloured by urgency (red, amber, green, blue, grey): ☠ live kills, ◉ scout intel, ⇅ hole mass and ⚑ fleet members. Up to three segments show, most urgent first (kills, then intel, mass and fleet when equally urgent), and "+n" stands for the rest. Each segment keeps its own tooltip and click (open the intel, open zKillboard), and right-clicking an intel segment clears it. When a new kill lands in the system, the whole tag flashes a border for 15 seconds: green for a kill by the mask's own pilots, red for any other (see [Live kill feed](#live-kill-feed)). Features report into the tag with `tripwire.nodeStatus.set(source, items)`.
 
+### Wormhole expiry
+
+Wormholes leave the chain map by themselves when their life runs out: at the end of their full life, 4 hours after someone marks them EOL (under 4 hours), or 1 hour after a `<1h` mark. Later edits (mass, name, type) don't restart the countdown; marking a hole stable again puts it back to its full life. The MySQL event `wormholeClean` does the deleting, once a minute, so `event_scheduler` must be on. `SHOW VARIABLES LIKE 'event_scheduler'` says whether it is.
+
 ### Chain map shortcuts
 
 `app/js/chain-shortcuts.js`. The map toolbar's **undo / redo** buttons (`#chain-undo`, `#chain-redo`) click the Signatures panel's `#undo` / `#redo`, so both work the same per-system stack, and a MutationObserver copies those buttons' enabled state. **Class hotkeys:** clicking a node whose far-side signature has no real system (unset, or a class / security type) picks it (dashed outline); then 1-6 set Class-1 to Class-6, q High-Sec, w Low-Sec, e Null-Sec. The far signature's `systemID` becomes the type's index in `appData.genericSystemTypes`, sent as a wormhole update built with `tripwire.signaturePayload` and recorded for undo. Keys are ignored while typing in a field or with Ctrl/Alt/Cmd held, and Esc or a click elsewhere drops the pick.
@@ -235,7 +239,7 @@ Without fit detection, prop mods are counted as a 100MN (50kt), or 500MN (500kt)
 
 ### Route planner
 
-The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger. Holes past their life are left out: wormhole signatures stay on the map after they expire (the database only clears other signatures), so a hole counts only while at least one of its sides is within its life (`lifeLeft`, or a life length of 0 for never), and an EVE-Scout connection only until its `expires_at`. The status line says how many expired holes were left out:
+The **Route** panel plans routes through k-space gates, every wormhole on your mask (all chain tabs, not only the open one) and EVE-Scout's public Thera and Turnur connections, and steers round danger. Holes past their life are left out: the database deletes them within about a minute (see [Wormhole expiry](#wormhole-expiry)), and until then a hole counts only while at least one of its sides is within its life (`lifeLeft`, or a life length of 0 for never), and an EVE-Scout connection only until its `expires_at`. The status line says how many expired holes were left out:
 
 - **ESI kills**: ship and pod kills per system in the last hour, for the whole map in one call (cached 10 minutes).
 - **Live kill feed**: when the `killfeed` worker is running, every system on the route is read from the last hour of live kills for the shape of a camp (below), minutes old rather than ESI's hourly numbers, and the route is planned again round what was found. zKillboard is then not asked at all.

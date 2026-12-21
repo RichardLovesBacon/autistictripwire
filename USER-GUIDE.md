@@ -89,6 +89,10 @@ details.
 
 Right-click a system for more, including **Mass** and clearing intel.
 
+- **Holes expire by themselves:** a hole leaves the map when its life runs
+  out: 4 hours after it's marked EOL, 1 hour after it's marked <1h, or at the
+  end of its full life. Changing its mass or name doesn't restart the clock.
+  Marking it stable again does give it back its full life.
 - **Undo / redo on the map:** the map's toolbar has the same undo and redo
   buttons as the Signatures panel (Ctrl-Z / Ctrl-Y work too), so you can take
   back a change you made from the map without going to the list.
@@ -181,9 +185,7 @@ EFT fit to see what they're worth at Jita, Amarr, Dodixie, Rens or Hek.
 
 Plan a route through gates, every hole on the mask and the public Thera and
 Turnur connections, steering round camps, smartbombers and gank spots.
-Holes whose signatures have run out their life are left out, even though they
-stay on the map until someone deletes them. If a hole is still there, re-scan
-it (paste the probe results again) and routes use it again.
+Holes whose life has run out are left out.
 
 ![RTB in the Route panel: two pilots away from home, one ticked, each with their own route back](docs/screenshots/guide/route-rtb.png)
 

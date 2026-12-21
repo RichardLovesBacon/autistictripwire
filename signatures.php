@@ -1,5 +1,7 @@
 <?php
 
+require_once(__DIR__ . '/wormhole-life.inc.php');
+
 class signature {
     protected $id = null;
     protected $signatureID = null;
@@ -362,6 +364,18 @@ function updateWormhole(wormhole $wormhole, $mysql) {
     return array(false, null, $stmt->errorInfo());
 }
 
+// Both sides of a hole expire together, when its life mark says (wormhole-life.inc.php)
+function setWormholeLifeLeft(signature $signature, signature $signature2, $life, $wasLife, $previousLifeLeft, $mysql) {
+    $fullLife = date('Y-m-d H:i:s', strtotime('+'.$signature->lifeLength.' seconds', strtotime($signature->lifeTime)));
+    $lifeLeft = tp_wormhole_life_left($life, $wasLife, $previousLifeLeft, $fullLife, time());
+    foreach (array($signature, $signature2) AS $side) {
+        if ($side->lifeLeft !== $lifeLeft) {
+            $side->lifeLeft = $lifeLeft;
+            updateSignature($side, $mysql);
+        }
+    }
+}
+
 function removeSignature(signature $signature, $mysql) {
     $query = 'SET @disable_trigger = 1';
     $stmt = $mysql->prepare($query);
@@ -525,6 +539,14 @@ if (isset($_POST['signatures'])) {
                         $output['resultSet'][] = array('result' => true, 'value' => 'Connection already mapped');
                         continue;
                     }
+                    // A hole added already marked under 4h or <1h only has that long, or what it
+                    // had left when undo is putting a deleted one back (it sends the old lifeLeft)
+                    $life = strtolower($request['wormhole']['life'] ?? '');
+                    if (in_array($life, ['critical', '<1h'])) {
+                        $lifeLeft = tp_wormhole_life_left($life, $life, $request['signatures'][0]['lifeLeft'] ?? null, null, time());
+                        $request['signatures'][0]['lifeLeft'] = $lifeLeft;
+                        $request['signatures'][1]['lifeLeft'] = $lifeLeft;
+                    }
                     list($result, $signature, $msg) = addSignature($request['signatures'][0], $mysql);
                     if ($result) {
                         $parent = $signature;
@@ -574,6 +596,8 @@ if (isset($_POST['signatures'])) {
                 if (isset($request['signatures']) && count($request['signatures']) > 0 && isset($request['signatures'][0]['id'])) {
                     list($result, $signature, $msg) = fetchSignature($request['signatures'][0]['id'], $mysql);
                     if ($result && $signature) {
+                        // Setting lifeLength below puts lifeLeft back to the full life
+                        $previousLifeLeft = $signature->lifeLeft;
                         foreach ($request['signatures'][0] AS $property => $value) {
                             $signature->$property = $value;
                         }
@@ -613,29 +637,8 @@ if (isset($_POST['signatures'])) {
                         if (isset($request['wormhole']['id'])) {
                             list($result, $wormhole, $msg) = fetchWormhole($request['wormhole']['id'], $mysql);
                             if ($result && $wormhole) {
-                                // Set wormhole to/from critical life
-                                if (isset($request['wormhole']['life']) && $wormhole->life != $request['wormhole']['life']) {
-									switch($request['wormhole']['life']) {
-										case '<1h':
-											$signature->lifeLeft = date('Y-m-d H:i:s', strtotime('1 hour'));
-											$signature2->lifeLeft = date('Y-m-d H:i:s', strtotime('1 hour'));
-											updateSignature($signature, $mysql);
-											updateSignature($signature2, $mysql);
-											break;
-										case 'critical':
-											$signature->lifeLeft = date('Y-m-d H:i:s', strtotime('4 hour'));
-											$signature2->lifeLeft = date('Y-m-d H:i:s', strtotime('4 hour'));
-											updateSignature($signature, $mysql);
-											updateSignature($signature2, $mysql);
-											break;
-										case 'stable':
-											$signature->lifeLeft = date('Y-m-d H:i:s', strtotime('+'.$signature->lifeLength.' seconds', strtotime($signature->lifeTime)));
-											$signature2->lifeLeft = date('Y-m-d H:i:s', strtotime('+'.$signature2->lifeLength.' seconds', strtotime($signature2->lifeTime)));
-											updateSignature($signature, $mysql);
-											updateSignature($signature2, $mysql);
-											break;
-									}
-                                }
+                                // Start, keep or clear the critical / <1h countdown
+                                setWormholeLifeLeft($signature, $signature2, $request['wormhole']['life'] ?? $wormhole->life, $wormhole->life, $previousLifeLeft, $mysql);
 
                                 foreach ($request['wormhole'] AS $property => $value) {
                                     $wormhole->$property = $value;
@@ -645,12 +648,14 @@ if (isset($_POST['signatures'])) {
                                 // Used to be just a regular signature
                                 $request['wormhole']['initialID'] = $signature->id;
                                 $request['wormhole']['secondaryID'] = $signature2->id;
+                                setWormholeLifeLeft($signature, $signature2, $request['wormhole']['life'] ?? 'stable', null, null, $mysql);
                                 list($result, $wormhole, $msg) = addWormhole($request['wormhole'], $mysql);
                             }
                         } else {
                             // Used to be just a regular signature
                             $request['wormhole']['initialID'] = $signature->id;
                             $request['wormhole']['secondaryID'] = $signature2->id;
+                            setWormholeLifeLeft($signature, $signature2, $request['wormhole']['life'] ?? 'stable', null, null, $mysql);
                             list($result, $wormhole, $msg) = addWormhole($request['wormhole'], $mysql);
                         }
                         
