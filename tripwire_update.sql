@@ -257,10 +257,12 @@ BEGIN
       AND s.lifeLeft < NOW() + INTERVAL 4 HOUR
        SET w.life = 'critical';
 
-    DELETE FROM signatures
-     WHERE lifeLeft < NOW() - INTERVAL 0.1 * lifeLength SECOND
-       AND lifeLength <> 0
-       AND type = 'wormhole';
+    DELETE s FROM signatures s
+      LEFT JOIN wormholes w
+        ON (s.id = w.initialID OR s.id = w.secondaryID)
+     WHERE s.type = 'wormhole'
+       AND s.lifeLeft < NOW()
+       AND (s.lifeLength <> 0 OR w.life IN ('critical', '<1h'));
 
     DELETE FROM wormholes
      WHERE NOT EXISTS (

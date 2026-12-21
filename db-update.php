@@ -217,6 +217,51 @@ $db_update_diffs = [
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
 		// How many Zero-Point Mass Entanglers a fit has: a HIC with them is the rolling planner's threader.
 		['name' => 'character fits entanglers', 'diff' => 'ALTER TABLE `character_fits` ADD COLUMN `entanglers` tinyint NULL AFTER `higgs`'],
+		// Holes marked critical or <1h whose countdown a later edit had put back to their full life
+		// (or that never had one): give them the time the mark says, before the next diff deletes on it.
+		['name' => 'wormhole expiry - cap marked holes', 'diff' => "UPDATE signatures s
+			INNER JOIN wormholes w ON (s.id = w.initialID OR s.id = w.secondaryID)
+			SET s.lifeLeft = NOW() + INTERVAL IF(w.life = '<1h', 1, 4) HOUR
+			WHERE s.type = 'wormhole' AND w.life IN ('critical', '<1h')
+			AND (s.lifeLength = 0 OR s.lifeLeft > NOW() + INTERVAL IF(w.life = '<1h', 1, 4) HOUR)"],
+		// Wormholes go when their life runs out, not 10% of it later. Same event as in tripwire_update.sql.
+		['name' => 'wormhole expiry - clean event', 'diff' => "ALTER EVENT wormholeClean DO
+		BEGIN
+		    UPDATE signatures s
+		    INNER JOIN wormholes w
+		       ON (s.id = w.initialID OR s.id = w.secondaryID)
+		      AND w.life = 'stable'
+		       SET s.modifiedByID = 0,
+		           s.modifiedByName = 'Tripwire',
+		           s.modifiedTime = NOW()
+		     WHERE s.type = 'wormhole'
+		       AND s.lifeLength <> 0
+		       AND s.lifeLeft < NOW() + INTERVAL 4 HOUR;
+
+		    UPDATE wormholes w
+		    INNER JOIN signatures s
+		       ON (s.id = w.initialID OR s.id = w.secondaryID)
+		      AND s.type = 'wormhole'
+		      AND w.life = 'stable'
+		      AND s.lifeLength <> 0
+		      AND s.lifeLeft < NOW() + INTERVAL 4 HOUR
+		       SET w.life = 'critical';
+
+		    DELETE s FROM signatures s
+		      LEFT JOIN wormholes w
+		        ON (s.id = w.initialID OR s.id = w.secondaryID)
+		     WHERE s.type = 'wormhole'
+		       AND s.lifeLeft < NOW()
+		       AND (s.lifeLength <> 0 OR w.life IN ('critical', '<1h'));
+
+		    DELETE FROM wormholes
+		     WHERE NOT EXISTS (
+		               SELECT 1 FROM signatures s WHERE s.id = wormholes.secondaryID
+		           )
+		        OR NOT EXISTS (
+		               SELECT 1 FROM signatures s WHERE s.id = wormholes.initialID
+		           );
+		END"],
 ];
 
 // Don't retry in the same session, to avoid reading the file every time
