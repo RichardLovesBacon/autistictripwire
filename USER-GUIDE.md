@@ -100,7 +100,8 @@ Right-click a system for more, including **Mass** and clearing intel.
   new signature, or one that only says where it leads). It gets a dashed
   outline. Then press **1** to **6** for Class 1 to 6, **Q** for high-sec,
   **W** for low-sec or **E** for null-sec, and the hole is marked as leading
-  there. Esc or a click elsewhere lets go. Undo takes it back.
+  there. Hold **Shift** with the key (Shift+1, Shift+Q...) to mark it EOL at
+  the same time. Esc or a click elsewhere lets go. Undo takes it back.
 
   ![A new hole picked on the map, waiting for a class key; undo and redo in the map toolbar](docs/screenshots/guide/chain-hotkeys.png)
 

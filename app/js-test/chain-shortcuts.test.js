@@ -17,6 +17,18 @@ describe('Chain map class hotkeys', () => {
 		assert.strictEqual(c.typeForKey(undefined), null);
 	});
 
+	it('reads the physical key when Shift is held', () => {
+		assert.strictEqual(c.typeForEvent({ key: '!', code: 'Digit1', shiftKey: true }), 'Class-1');
+		assert.strictEqual(c.typeForEvent({ key: '^', code: 'Digit6', shiftKey: true }), 'Class-6');
+		assert.strictEqual(c.typeForEvent({ key: 'Q', code: 'KeyQ', shiftKey: true }), 'High-Sec');
+		assert.strictEqual(c.typeForEvent({ key: 'E', code: 'KeyE', shiftKey: true }), 'Null-Sec');
+		assert.strictEqual(c.typeForEvent({ key: '&', code: 'Digit7', shiftKey: true }), null);
+		assert.strictEqual(c.typeForEvent({ key: '@', shiftKey: true, originalEvent: { code: 'Digit2' } }), 'Class-2', 'a jQuery event');
+		assert.strictEqual(c.typeForEvent({ key: '3', code: 'Digit3', shiftKey: false }), 'Class-3');
+		// AZERTY: the 1 key without Shift gives "&", so unshifted keys still go by e.key
+		assert.strictEqual(c.typeForEvent({ key: '&', code: 'Digit1', shiftKey: false }), null);
+	});
+
 	it('sets the far side of an unknown hole to the class index', () => {
 		const generic = ['Null-Sec', 'Low-Sec', 'High-Sec', 'Class-1', 'Class-2', 'Class-3', 'Class-4', 'Class-5', 'Class-6'];
 		const systems = { 31000005: { name: 'J100005' } };
@@ -63,6 +75,16 @@ describe('Chain map class hotkeys', () => {
 		assert.strictEqual(r.payload.signatures.update[0].wormhole.id, 9);
 		assert.deepStrictEqual(r.undo, [{ undoFor: 1 }]);
 		assert.strictEqual(client.signatures[2].systemID, null);
+		assert.strictEqual(r.payload.signatures.update[0].wormhole.life, 'stable');
+
+		const eol = c.leadsToChange(9, 1, 'Class-5', client, systems, generic, lib, true);
+		assert.strictEqual(eol.payload.signatures.update[0].wormhole.life, 'critical');
+		assert.strictEqual(eol.payload.signatures.update[0].signatures[1].systemID, 7);
+		assert.strictEqual(client.wormholes[9].life, 'stable');
+
+		client.wormholes[9].life = '<1h';
+		const short = c.leadsToChange(9, 1, 'Class-5', client, systems, generic, lib, true);
+		assert.strictEqual(short.payload.signatures.update[0].wormhole.life, '<1h', 'a hole under 1 hour is not given 4 hours');
 	});
 
 	it('works from either side and refuses known systems', () => {
