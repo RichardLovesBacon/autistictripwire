@@ -5,6 +5,7 @@
 //  - Class hotkeys: click a node whose system isn't known yet (a new
 //    signature's "leads to" a class or nothing) and press 1-6 for Class 1-6,
 //    q for High-Sec, w for Low-Sec or e for Null-Sec to set where it leads.
+//    With Shift held the hole is marked EOL (under 4 hours) as well.
 tripwire.chainShortcuts = (function() {
 	"use strict";
 
@@ -17,6 +18,18 @@ tripwire.chainShortcuts = (function() {
 		return KEYS[String(key || "").toLowerCase()] || null;
 	}
 
+	/**
+	 * The type for a key event. Shift changes e.key ("!" for 1, "Q" for q) and
+	 * what it changes to depends on the keyboard layout, so with Shift held the
+	 * physical key (e.code) is read instead.
+	 */
+	function typeForEvent(e) {
+		// jQuery 3.3's event object has no .code: it is on the browser's own event.
+		var code = e && (e.code || (e.originalEvent && e.originalEvent.code)) || "";
+		var m = e && e.shiftKey && /^(?:Digit([1-6])|Key([QWE]))$/.exec(code);
+		return m ? typeForKey(m[1] || m[2]) : typeForKey(e && e.key);
+	}
+
 	/** Is a signature's system a real one (not a class or blank)? */
 	function knownSystem(systemID, systems) {
 		return !!(systemID && systems && systems[systemID]);
@@ -26,8 +39,9 @@ tripwire.chainShortcuts = (function() {
 	 * The update for setting where a node's wormhole leads: the far side's
 	 * system becomes the generic type's index. Returns {payload, undo} or null
 	 * when the wormhole is gone or the far side is a real system already.
+	 * eol: mark it EOL as well (a hole already under 1 hour stays so).
 	 */
-	function leadsToChange(wormholeID, nearSigID, type, client, systems, generic, payloadLib) {
+	function leadsToChange(wormholeID, nearSigID, type, client, systems, generic, payloadLib, eol) {
 		var wh = client.wormholes && client.wormholes[wormholeID];
 		if (!wh) { return null; }
 		var farID = String(wh.initialID) === String(nearSigID) ? wh.secondaryID : wh.initialID;
@@ -37,8 +51,10 @@ tripwire.chainShortcuts = (function() {
 		if (idx < 0) { return null; }
 		var recA = payloadLib.signatureRecord(a), recB = payloadLib.signatureRecord(b);
 		(String(farID) === String(a.id) ? recA : recB).systemID = idx;
+		var recWh = payloadLib.wormholeRecord(wh);
+		if (eol && recWh.life !== "<1h") { recWh.life = "critical"; }
 		return {
-			payload: payloadLib.wormholeUpdatePayload(payloadLib.wormholeRecord(wh), recA, recB),
+			payload: payloadLib.wormholeUpdatePayload(recWh, recA, recB),
 			undo: [payloadLib.undoEntryFor(a.id)]
 		};
 	}
@@ -48,16 +64,16 @@ tripwire.chainShortcuts = (function() {
 		if (typeof $ === "function") { $("#chainMap .hotkey-target").removeClass("hotkey-target"); }
 	}
 
-	function apply(type) {
+	function apply(type, eol) {
 		if (!picked) { return; }
 		var built = leadsToChange(picked.wormholeID, picked.nearSigID, type, tripwire.client, tripwire.systems,
-			appData.genericSystemTypes, tripwire.signaturePayload);
+			appData.genericSystemTypes, tripwire.signaturePayload, eol);
 		if (!built) { clearPick(); return; }
 		var systemID = viewingSystemID;
 		tripwire.refresh("refresh", built.payload, function(data) {
 			if (data.resultSet && data.resultSet[0].result == true) {
 				tripwire.signaturePayload.recordUndo(systemID, "update", built.undo);
-				if (typeof Notify !== "undefined") { Notify.trigger("Leads to " + type.replace("-", " ")); }
+				if (typeof Notify !== "undefined") { Notify.trigger("Leads to " + type.replace("-", " ") + (eol ? ", EOL" : "")); }
 			}
 		});
 		clearPick();
@@ -102,13 +118,13 @@ tripwire.chainShortcuts = (function() {
 				if (!picked || e.ctrlKey || e.metaKey || e.altKey) { return; }
 				if (e.key === "Escape") { clearPick(); return; }
 				if ($(e.target).is("input, textarea, select, [contenteditable]")) { return; }
-				var type = typeForKey(e.key);
+				var type = typeForEvent(e);
 				if (!type) { return; }
 				e.preventDefault();
-				apply(type);
+				apply(type, e.shiftKey);
 			});
 		});
 	}
 
-	return { typeForKey: typeForKey, leadsToChange: leadsToChange, knownSystem: knownSystem };
+	return { typeForKey: typeForKey, typeForEvent: typeForEvent, leadsToChange: leadsToChange, knownSystem: knownSystem };
 })();
